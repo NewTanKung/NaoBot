@@ -80,11 +80,12 @@ ${existingFacts.length > 0 ? existingFacts.map((f) => "- " + f).join("\n") : "(à
 `;
 
   try {
-    const res = await ollamaClient.chat({
+    const res = await (ollamaClient.chat as any)({
       model: config.OLLAMA_MODEL,
       messages: [{ role: "user", content: prompt }],
       format: "json",
-      options: { temperature: 0.1 },
+      think: false,
+      options: { temperature: 0.1, num_predict: 256 },
     });
 
     const outputText = res.message?.content?.trim();

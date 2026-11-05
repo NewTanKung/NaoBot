@@ -1,11 +1,10 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction } from "discord.js";
 import { runTurn } from "../../llm/conversation.js";
-import { StreamingMessageUpdater } from "../discord-text.js";
 
 export const askCommand = {
   data: new SlashCommandBuilder()
     .setName("ask")
-    .setDescription("พิมพ์คำถามหรือพูดคุยกับนาโอ")
+    .setDescription("พิมพ์คำถามหรือพูดคุยกับนาโอ (สตรีมคำตอบสด)")
     .addStringOption((opt) =>
       opt.setName("prompt").setDescription("ข้อความที่ต้องการถามนาโอ").setRequired(true)
     ),
@@ -18,6 +17,8 @@ export const askCommand = {
     const userName = interaction.user.displayName || interaction.user.username;
 
     let fullReply = "";
+    let lastEditTime = Date.now();
+
     try {
       const turnGen = runTurn({
         channelKey,
@@ -31,9 +32,19 @@ export const askCommand = {
 
       for await (const chunk of turnGen) {
         fullReply += chunk;
+        const now = Date.now();
+
+        // Stream update to Discord every 1.2 seconds to stay well within rate limits
+        if (now - lastEditTime >= 1200 && fullReply.length <= 1950) {
+          lastEditTime = now;
+          await interaction.editReply({
+            content: fullReply + " ▌",
+            allowedMentions: { parse: [] },
+          }).catch(() => {});
+        }
       }
 
-      // Discord limit 2000 characters
+      // Final edit without cursor
       if (fullReply.length <= 1950) {
         await interaction.editReply({
           content: fullReply || "...",

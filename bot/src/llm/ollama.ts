@@ -13,6 +13,7 @@ export interface ChatMessage {
 export interface ChatStreamOptions {
   model?: string;
   think?: boolean;
+  maxTokens?: number;
   signal?: AbortSignal;
 }
 
@@ -23,25 +24,28 @@ export async function* chatStream(
   const model = options.model || config.OLLAMA_MODEL;
   const think = options.think ?? false;
 
-  const responseStream = await ollamaClient.chat({
+  // Pass think: false directly to Ollama API to eliminate deep-thinking pause
+  const requestPayload: any = {
     model,
     messages: messages.map((m) => ({
       role: m.role,
       content: m.content,
     })),
     stream: true,
+    think: think,
     keep_alive: config.OLLAMA_KEEP_ALIVE,
     options: {
-      // For fast voice responsiveness, temperature ~0.7
       temperature: 0.7,
+      num_predict: options.maxTokens ?? 1024,
     },
-  });
+  };
+
+  const responseStream = await (ollamaClient.chat as any)(requestPayload);
 
   for await (const part of responseStream) {
     if (options.signal?.aborted) {
       break;
     }
-    // If thinking mode is off, part.message.content contains the response
     const token = part.message?.content || "";
     if (token) {
       yield token;
