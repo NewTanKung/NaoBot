@@ -1,0 +1,35 @@
+import { Collection, ChatInputCommandInteraction, AutocompleteInteraction } from "discord.js";
+import { joinCommand } from "./join.js";
+import { leaveCommand } from "./leave.js";
+import { stopCommand } from "./stop.js";
+import { askCommand } from "./ask.js";
+import { resetCommand } from "./reset.js";
+import { memoryCommand } from "./memory.js";
+import { voiceCommand } from "./voice.js";
+import { modelCommand } from "./model.js";
+
+export interface Command {
+  data: {
+    name: string;
+    toJSON(): any;
+  };
+  execute(interaction: ChatInputCommandInteraction): Promise<void>;
+  autocomplete?(interaction: AutocompleteInteraction): Promise<void>;
+}
+
+export const commands = new Collection<string, Command>();
+
+const commandList: Command[] = [
+  joinCommand,
+  leaveCommand,
+  stopCommand,
+  askCommand,
+  resetCommand,
+  memoryCommand,
+  voiceCommand,
+  modelCommand,
+];
+
+for (const cmd of commandList) {
+  commands.set(cmd.data.name, cmd);
+}

@@ -1,0 +1,60 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: naobot-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  voice-service:
+    build:
+      context: ./voice-service
+      dockerfile: Dockerfile
+    container_name: naobot-voice-service
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - VOICE_SERVICE_HOST=0.0.0.0
+      - VOICE_SERVICE_PORT=8765
+      - STT_BACKEND=auto
+      - STT_DEVICE=cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  bot:
+    build:
+      context: ./bot
+      dockerfile: Dockerfile
+    container_name: naobot-discord
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+      - VOICE_SERVICE_URL=http://voice-service:8765
+      - DATABASE_PATH=/app/data/naobot.db
+    volumes:
+      - ./data:/app/data
+    depends_on:
+      - ollama
+      - voice-service
+
+volumes:
+  ollama_data:

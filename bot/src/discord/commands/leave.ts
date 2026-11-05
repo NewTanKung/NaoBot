@@ -1,0 +1,28 @@
+import { SlashCommandBuilder, ChatInputCommandInteraction } from "discord.js";
+import { activeVoiceSessions } from "../../voice/session.js";
+
+export const leaveCommand = {
+  data: new SlashCommandBuilder()
+    .setName("leave")
+    .setDescription("ให้นาโอออกจากห้องสนทนาเสียง"),
+
+  async execute(interaction: ChatInputCommandInteraction) {
+    const guildId = interaction.guildId!;
+    const session = activeVoiceSessions.get(guildId);
+
+    if (!session) {
+      await interaction.reply({
+        content: "นาโอไม่ได้อยู่ในห้องเสียงใดๆ ในเซิร์ฟเวอร์นี้ค่ะ",
+        ephemeral: true,
+      });
+      return;
+    }
+
+    const channelName = session.voiceChannel.name;
+    session.destroy();
+
+    await interaction.reply({
+      content: `👋 นาโอออกจากห้อง **${channelName}** แล้วค่ะ ไว้คุยกันใหม่นะคะ!`,
+    });
+  },
+};
