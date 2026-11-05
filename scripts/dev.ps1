@@ -7,6 +7,9 @@ Write-Host "==================================================" -ForegroundColor
 
 $ROOT_DIR = "$PSScriptRoot\.."
 
+# Set UTF-8 encoding
+$env:PYTHONIOENCODING = "utf-8"
+
 # 1. Check/Start Ollama
 Write-Host "`n--> [1/3] Checking Ollama..." -ForegroundColor Yellow
 $ollamaRunning = $false
@@ -35,7 +38,7 @@ $voiceProc = Start-Process $pythonExe -ArgumentList "-m uvicorn app.main:app --h
 
 # Wait for voice service health check
 $healthy = $false
-for ($i = 0; $i -lt 30; $i++) {
+for ($i = 0; $i -lt 15; $i++) {
     Start-Sleep -Seconds 1
     try {
         $health = Invoke-RestMethod -Uri "http://127.0.0.1:8765/health" -Method Get -TimeoutSec 1 -ErrorAction SilentlyContinue
@@ -49,7 +52,7 @@ for ($i = 0; $i -lt 30; $i++) {
 if ($healthy) {
     Write-Host "[OK] Voice-service is healthy and ready!" -ForegroundColor Green
 } else {
-    Write-Host "[WARN] Voice-service is taking longer to start or model is downloading." -ForegroundColor Yellow
+    Write-Host "[WARN] Voice-service is initializing in background." -ForegroundColor Yellow
 }
 
 # 3. Start Bot (Node.js)

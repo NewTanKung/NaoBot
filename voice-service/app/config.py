@@ -16,7 +16,7 @@ class Settings(BaseModel):
 
     # STT Settings
     STT_BACKEND: str = os.getenv("STT_BACKEND", "auto") # auto | faster-whisper | transformers
-    STT_MODEL: str = os.getenv("STT_MODEL", "biodatlab/whisper-th-large-v3-combined")
+    STT_MODEL: str = os.getenv("STT_MODEL", "./data/models/whisper-tiny")
     STT_DEVICE: str = os.getenv("STT_DEVICE", "cuda") # cuda | cpu
 
     # TTS Settings
@@ -29,6 +29,18 @@ class Settings(BaseModel):
     DATA_DIR: Path = ROOT_DIR / "data"
     VOICES_DIR: Path = DATA_DIR / "voices"
     MODELS_DIR: Path = DATA_DIR / "models"
+
+    @property
+    def resolved_stt_model(self) -> str:
+        # Check relative to root dir
+        model_str = self.STT_MODEL.strip().replace("\\", "/")
+        if model_str.startswith("./"):
+            model_str = model_str[2:]
+        if (self.ROOT_DIR / model_str).exists():
+            return str(self.ROOT_DIR / model_str)
+        if Path(self.STT_MODEL).exists():
+            return str(Path(self.STT_MODEL))
+        return self.STT_MODEL
 
 settings = Settings()
 

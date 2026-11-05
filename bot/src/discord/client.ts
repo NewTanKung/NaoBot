@@ -5,15 +5,20 @@ import { handleMessageCreate } from "./events/messageCreate.js";
 import { handleVoiceStateUpdate } from "./events/voiceStateUpdate.js";
 import { deployCommands } from "./deploy-commands.js";
 
-export function createDiscordClient(): Client {
+export function createDiscordClient(includeMessageContent: boolean = true): Client {
+  const intents = [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildVoiceStates,
+    GatewayIntentBits.DirectMessages,
+  ];
+
+  if (includeMessageContent) {
+    intents.push(GatewayIntentBits.MessageContent);
+  }
+
   const client = new Client({
-    intents: [
-      GatewayIntentBits.Guilds,
-      GatewayIntentBits.GuildMessages,
-      GatewayIntentBits.MessageContent,
-      GatewayIntentBits.GuildVoiceStates,
-      GatewayIntentBits.DirectMessages,
-    ],
+    intents,
     partials: [Partials.Channel, Partials.Message],
   });
 

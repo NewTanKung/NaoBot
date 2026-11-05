@@ -5,6 +5,12 @@ Synthesizes a test phrase, transcribes the synthesized audio, and prints transcr
 import sys
 import time
 import requests
+from pathlib import Path
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 VOICE_SERVICE_URL = "http://127.0.0.1:8765"
 

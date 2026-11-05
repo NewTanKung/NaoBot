@@ -31,11 +31,35 @@ async function bootstrap() {
   }
 
   // 3. Connect to Discord
-  const client = createDiscordClient();
+  let client = createDiscordClient(true);
   try {
     await client.login(config.DISCORD_TOKEN);
   } catch (err: any) {
-    console.error("❌ Failed to log in to Discord:", err.message);
+    const isDisallowedIntents =
+      err.code === "DisallowedIntents" ||
+      err.message?.toLowerCase().includes("disallowed intents");
+
+    if (isDisallowedIntents) {
+      console.warn("--------------------------------------------------");
+      console.warn("⚠️ Discord rejected login with MessageContent intent (ยังไม่ได้เปิดใน Developer Portal)");
+      console.warn("🔄 กำลังเชื่อมต่อใหม่ในโหมด Slash Commands & Voice Channel (ไม่ต้องใช้ MessageContent)...");
+      client = createDiscordClient(false);
+      try {
+        await client.login(config.DISCORD_TOKEN);
+        console.log("--------------------------------------------------");
+        console.log("✅ บอทเชื่อมต่อ Discord สำเร็จแล้ว!");
+        console.log("💡 คำสั่ง Slash (/join, /leave, /ask, ฯลฯ) และการคุยในห้อง Voice ใช้งานได้ 100%");
+        console.log("👉 หากต้องการให้บอทตอบเมื่อพิมพ์ @mention ในช่องแชททั่วไปด้วย:");
+        console.log("   1. เข้า https://discord.com/developers/applications");
+        console.log("   2. ไปที่เมนู Bot -> เลื่อนลงมาที่ Privileged Gateway Intents");
+        console.log("   3. กดเปิดสวิตช์ [Message Content Intent] แล้วกด Save Changes");
+        console.log("--------------------------------------------------");
+      } catch (retryErr: any) {
+        console.error("❌ Failed to log in to Discord on retry:", retryErr.message);
+      }
+    } else {
+      console.error("❌ Failed to log in to Discord:", err.message);
+    }
   }
 }
 

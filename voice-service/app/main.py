@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
 from typing import Optional, Dict, Any
 
@@ -25,63 +26,82 @@ logger = logging.getLogger("voice-service")
 
 # Global engines & locks
 stt_engine: Optional[STTEngine] = None
+stt_loading: bool = False
 piper_engine: Optional[PiperEngine] = None
 f5_engine: Optional[F5Engine] = None
 stt_lock = asyncio.Lock()
 tts_lock = asyncio.Lock()
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    global stt_engine, piper_engine, f5_engine
-    logger.info("Starting up NaoBot Voice-Service...")
-
-    # Skip heavy model loading in testing environments
-    import os
-    if os.getenv("SKIP_MODEL_LOAD") == "1":
-        logger.info("SKIP_MODEL_LOAD=1 set. Skipping model download in test mode.")
-        yield
-        return
-
-    # Initialize TTS engines
-    piper_engine = PiperEngine()
-    f5_engine = F5Engine()
-
-    # Initialize STT engine according to config
+async def load_stt_model_background():
+    global stt_engine, stt_loading
+    stt_loading = True
     backend = settings.STT_BACKEND.lower()
+
     if backend == "auto":
-        # Check if CTranslate2 can detect CUDA
         try:
             import ctranslate2
             if ctranslate2.get_cuda_device_count() > 0:
                 backend = "faster-whisper"
             else:
-                logger.info("CTranslate2 CUDA count is 0. Using transformers backend on PyTorch.")
                 backend = "transformers"
         except Exception:
             backend = "transformers"
 
-    logger.info(f"Selected STT Backend: {backend}")
-    try:
-        if backend == "faster-whisper":
-            stt_engine = FasterWhisperEngine(
-                model_size_or_path=settings.STT_MODEL,
-                device=settings.STT_DEVICE,
-                compute_type="float16" if settings.STT_DEVICE == "cuda" else "int8",
-            )
-        else:
-            stt_engine = TransformersEngine(
-                model_id=settings.STT_MODEL,
-                device=settings.STT_DEVICE,
-            )
-    except Exception as e:
-        logger.error(f"Failed to load primary STT engine: {e}. Falling back to lightweight faster-whisper CPU.")
-        stt_engine = FasterWhisperEngine(
-            model_size_or_path="small",
-            device="cpu",
-            compute_type="int8",
-        )
+    logger.info(f"Loading STT model '{settings.resolved_stt_model}' (backend: {backend}, device: {settings.STT_DEVICE})...")
 
-    logger.info("Voice-Service initialized successfully.")
+    loop = asyncio.get_running_loop()
+
+    def _init():
+        nonlocal backend
+        try:
+            if backend == "faster-whisper":
+                return FasterWhisperEngine(
+                    model_size_or_path=settings.resolved_stt_model,
+                    device=settings.STT_DEVICE,
+                    compute_type="float16" if settings.STT_DEVICE == "cuda" else "int8",
+                )
+            else:
+                return TransformersEngine(
+                    model_id=settings.resolved_stt_model,
+                    device=settings.STT_DEVICE,
+                )
+        except Exception as e:
+            logger.warning(f"Failed to load primary STT model '{settings.STT_MODEL}': {e}. Falling back to 'base' on CUDA/CPU...")
+            try:
+                return FasterWhisperEngine(
+                    model_size_or_path="base",
+                    device=settings.STT_DEVICE,
+                    compute_type="float16" if settings.STT_DEVICE == "cuda" else "int8",
+                )
+            except Exception as e2:
+                logger.error(f"Failed to load fallback on CUDA: {e2}. Falling back to 'base' on CPU...")
+                return FasterWhisperEngine(
+                    model_size_or_path="base",
+                    device="cpu",
+                    compute_type="int8",
+                )
+
+    try:
+        stt_engine = await loop.run_in_executor(None, _init)
+        logger.info(f"STT Engine initialized successfully: {type(stt_engine).__name__}")
+    except Exception as err:
+        logger.error(f"Critical error loading STT engine: {err}")
+    finally:
+        stt_loading = False
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global piper_engine, f5_engine
+    logger.info("Starting up NaoBot Voice-Service...")
+
+    # Initialize TTS engines immediately (they are fast / lazy)
+    piper_engine = PiperEngine()
+    f5_engine = F5Engine()
+
+    if os.getenv("SKIP_MODEL_LOAD") != "1":
+        # Load STT model in background so HTTP server is ONLINE immediately
+        asyncio.create_task(load_stt_model_background())
+
     yield
     logger.info("Shutting down Voice-Service...")
 
@@ -89,7 +109,7 @@ app = FastAPI(title="NaoBot Voice Service", lifespan=lifespan)
 
 class TTSRequest(BaseModel):
     text: str
-    engine: Optional[str] = None # "piper" or "f5"
+    engine: Optional[str] = None
     voice: Optional[str] = None
 
 @app.get("/health")
@@ -109,11 +129,15 @@ async def health():
 
     return {
         "status": "ok",
+        "stt_ready": stt_engine is not None,
+        "stt_status": "ready" if stt_engine else ("loading" if stt_loading else "not_loaded"),
         "stt_backend": type(stt_engine).__name__ if stt_engine else None,
+        "tts_ready": piper_engine is not None,
         "vram": vram_info,
         "config": {
             "default_tts_engine": settings.TTS_ENGINE,
             "default_tts_voice": settings.TTS_VOICE,
+            "default_stt_model": settings.STT_MODEL,
         }
     }
 
@@ -128,11 +152,9 @@ async def list_voices():
 
 @app.post("/stt")
 async def speech_to_text(request: Request, lang: str = Query("th")):
-    """
-    Accept raw 16kHz 16-bit mono PCM bytes in request body.
-    Returns JSON transcript.
-    """
     if stt_engine is None:
+        if stt_loading:
+            raise HTTPException(status_code=503, detail="STT model is currently downloading / loading. Please wait a moment.")
         raise HTTPException(status_code=503, detail="STT engine not initialized")
 
     body_bytes = await request.body()
@@ -153,9 +175,6 @@ async def speech_to_text(request: Request, lang: str = Query("th")):
 
 @app.post("/tts")
 async def text_to_speech(req: TTSRequest):
-    """
-    Accept text and return raw 48000Hz 16-bit stereo PCM bytes directly compatible with Discord voice.
-    """
     engine_name = (req.engine or settings.TTS_ENGINE).lower()
     voice_name = req.voice or settings.TTS_VOICE
 
