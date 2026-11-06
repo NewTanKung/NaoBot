@@ -17,12 +17,13 @@ const configSchema = z.object({
   ALLOWED_GUILD_IDS: z.string().optional().default(""),
   ADMIN_ROLE_ID: z.string().optional().default(""),
 
-  BOT_NAME: z.string().default("นาโอ"),
-  WAKE_WORDS: z.string().default("นาโอ,นะโอ,นาว,nao"),
-  FOLLOWUP_WINDOW_SEC: z.coerce.number().default(15),
+  BOT_NAME: z.string().default("นาโอะ"),
+  WAKE_WORDS: z.string().default("นาโอะ,นะโอะ,นาโอ,นะโอ,นาว,หนาว,เนา,เนาระ,น้องนาโอะ,nao,นาอ,now"),
+  FOLLOWUP_WINDOW_SEC: z.coerce.number().default(20),
 
   OLLAMA_HOST: z.string().default("http://127.0.0.1:11434"),
   OLLAMA_MODEL: z.string().default("qwen3.5:9b"),
+  VISION_MODEL: z.string().default("qwen2.5vl:3b"),
   OLLAMA_KEEP_ALIVE: z.string().default("30m"),
 
   VOICE_SERVICE_URL: z.string().default("http://127.0.0.1:8765"),

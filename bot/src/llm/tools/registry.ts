@@ -1,4 +1,7 @@
 import type { Tool, ToolContext, OllamaToolDefinition } from "./types.js";
+import { webSearchTool, webFetchTool } from "./web-search.js";
+import { gitStatusTool, gitLogTool, terminalExecuteTool } from "./developer-tools.js";
+import { globalMCPManager } from "../mcp/client-manager.js";
 
 export class ToolRegistry {
   private tools: Map<string, Tool> = new Map();
@@ -16,48 +19,86 @@ export class ToolRegistry {
   }
 
   has(name: string): boolean {
-    return this.tools.has(name);
+    return this.tools.has(name) || globalMCPManager.hasTool(name);
   }
 
   list(ctx?: ToolContext): OllamaToolDefinition[] {
     const list: OllamaToolDefinition[] = [];
+
+    // 1. Local tools
     for (const tool of this.tools.values()) {
-      // If admin only check is needed, filter here
-      // For now, translate zod schema or basic parameter definition
+      // If tool is adminOnly and context is non-admin, filter out
+      if (tool.adminOnly && ctx && !ctx.isAdmin) {
+        continue;
+      }
+
       list.push({
         type: "function",
         function: {
           name: tool.name,
           description: tool.description,
-          parameters: {
+          parameters: tool.jsonSchema || {
             type: "object",
             properties: {},
           },
         },
       });
     }
+
+    // 2. External MCP tools
+    const mcpTools = globalMCPManager.listOllamaTools();
+    list.push(...mcpTools);
+
     return list;
   }
 
   async call(name: string, rawArgs: unknown, ctx: ToolContext): Promise<string> {
+    // 1. Check local tools
     const tool = this.tools.get(name);
-    if (!tool) {
-      throw new Error(`Tool "${name}" not found in registry.`);
+    if (tool) {
+      if (tool.adminOnly && !ctx.isAdmin) {
+        return "⚠️ ขออภัยค่ะ เครื่องมือนี้ถูกจำกัดสิทธิ์ให้ใช้งานได้เฉพาะผู้ดูแลระบบ (Administrator) เท่านั้นนะคะ";
+      }
+
+      const parseResult = tool.parameters.safeParse(rawArgs || {});
+      if (!parseResult.success) {
+        throw new Error(`Invalid arguments for tool "${name}": ${parseResult.error.message}`);
+      }
+
+      try {
+        return await tool.execute(parseResult.data, ctx);
+      } catch (err: any) {
+        console.error(`[ToolRegistry] Error executing tool "${name}":`, err);
+        return `Error executing tool "${name}": ${err.message || String(err)}`;
+      }
     }
 
-    const parseResult = tool.parameters.safeParse(rawArgs);
-    if (!parseResult.success) {
-      throw new Error(`Invalid arguments for tool "${name}": ${parseResult.error.message}`);
+    // 2. Check MCP tools
+    if (globalMCPManager.hasTool(name)) {
+      const lower = name.toLowerCase();
+      const isDangerous =
+        lower.includes("write") ||
+        lower.includes("delete") ||
+        lower.includes("create") ||
+        lower.includes("modify") ||
+        lower.includes("remove") ||
+        lower.includes("execute");
+
+      if (isDangerous && !ctx.isAdmin) {
+        return "⚠️ ขออภัยค่ะ การปรับปรุงแก้ไขไฟล์หรือรันคำสั่งผ่าน MCP Server ถูกจำกัดสิทธิ์ให้ใช้งานได้เฉพาะผู้ดูแลระบบ (Administrator) เท่านั้นนะคะ";
+      }
+
+      return await globalMCPManager.callTool(name, (rawArgs as any) || {}, ctx);
     }
 
-    try {
-      return await tool.execute(parseResult.data, ctx);
-    } catch (err: any) {
-      console.error(`[ToolRegistry] Error executing tool "${name}":`, err);
-      return `Error executing tool "${name}": ${err.message || String(err)}`;
-    }
+    throw new Error(`Tool "${name}" not found in local registry or connected MCP servers.`);
   }
 }
 
-// Global default tool registry singleton (empty by default)
+// Global default tool registry singleton
 export const globalToolRegistry = new ToolRegistry();
+globalToolRegistry.register(webSearchTool);
+globalToolRegistry.register(webFetchTool);
+globalToolRegistry.register(gitStatusTool);
+globalToolRegistry.register(gitLogTool);
+globalToolRegistry.register(terminalExecuteTool);

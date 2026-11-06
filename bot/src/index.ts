@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import { createDiscordClient } from "./discord/client.js";
 import { voiceServiceClient } from "./voice-client.js";
+import { globalMCPManager } from "./llm/mcp/client-manager.js";
 import "./memory/db.js"; // Initialize SQLite database
 
 async function bootstrap() {
@@ -30,7 +31,13 @@ async function bootstrap() {
     return;
   }
 
-  // 3. Connect to Discord
+  // 3. Initialize MCP Manager
+  console.log("🔌 Initializing MCP Manager and Tools...");
+  await globalMCPManager.initialize().catch((err) => {
+    console.error("⚠️ Failed to initialize MCP Manager:", err);
+  });
+
+  // 4. Connect to Discord
   let client = createDiscordClient(true);
   try {
     await client.login(config.DISCORD_TOKEN);
@@ -62,6 +69,18 @@ async function bootstrap() {
     }
   }
 }
+
+process.on("SIGINT", async () => {
+  console.log("\n🛑 Shutting down NaoBot...");
+  await globalMCPManager.shutdown();
+  process.exit(0);
+});
+
+process.on("SIGTERM", async () => {
+  console.log("\n🛑 Shutting down NaoBot...");
+  await globalMCPManager.shutdown();
+  process.exit(0);
+});
 
 bootstrap().catch((err) => {
   console.error("Fatal error during bootstrap:", err);

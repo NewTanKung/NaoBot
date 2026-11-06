@@ -24,13 +24,15 @@ export async function handleInteractionCreate(interaction: Interaction) {
       await command.execute(interaction);
     } catch (error) {
       console.error(`[Interaction] Error executing ${interaction.commandName}:`, error);
-      const replyFn = interaction.replied || interaction.deferred
-        ? interaction.followUp.bind(interaction)
-        : interaction.reply.bind(interaction);
-      await replyFn({
-        content: "❌ เกิดข้อผิดพลาดขณะประมวลผลคำสั่งนี้ค่ะ",
-        ephemeral: true,
-      });
+      try {
+        const replyFn = interaction.replied || interaction.deferred
+          ? interaction.followUp.bind(interaction)
+          : interaction.reply.bind(interaction);
+        await replyFn({
+          content: "❌ เกิดข้อผิดพลาดขณะประมวลผลคำสั่งนี้ค่ะ",
+          ephemeral: true,
+        });
+      } catch {}
     }
   } else if (interaction.isAutocomplete()) {
     const command = commands.get(interaction.commandName);

@@ -5,6 +5,7 @@ export interface ToolContext {
   channelId: string;
   userId: string;
   userName: string;
+  isAdmin?: boolean;
   mode: "text" | "voice";
 }
 
@@ -12,6 +13,11 @@ export interface Tool<A = any> {
   name: string;
   description: string;
   parameters: z.ZodType<A>;
+  jsonSchema?: {
+    type: "object";
+    properties: Record<string, any>;
+    required?: string[];
+  };
   adminOnly?: boolean;
   execute(args: A, ctx: ToolContext): Promise<string>;
 }

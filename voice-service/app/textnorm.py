@@ -82,6 +82,11 @@ def normalize_text_for_tts(text: str) -> str:
     text = expand_maiyamok(text)
     text = convert_numbers_to_thai(text)
 
+    # Clean punctuation and characters unsupported by Piper Thai model
+    # Strip !, ?, quotes, colons, remaining orphan maiyamok
+    text = re.sub(r"[!\"#$%&'()*+,\-/:;<=>?@\[\\\]^_`{|}~…\n]", " ", text)
+    text = text.replace("ๆ", "")
+
     # Collapse multiple whitespaces
     text = re.sub(r"\s+", " ", text).strip()
     return text

@@ -7,6 +7,8 @@ import {
   getUserFacts,
   removeUserFact,
   clearUserFacts,
+  getGuildChatChannel,
+  setGuildChatChannel,
 } from "../src/memory/history.js";
 
 describe("SQLite Memory Layer", () => {
@@ -59,5 +61,14 @@ describe("SQLite Memory Layer", () => {
 
     clearUserFacts(userId);
     expect(getUserFacts(userId).length).toBe(0);
+  });
+
+  it("configures and retrieves guild dedicated chat channel", () => {
+    const testGuildId = "test_guild_456";
+    setGuildChatChannel(testGuildId, "channel_789");
+    expect(getGuildChatChannel(testGuildId)).toBe("channel_789");
+
+    setGuildChatChannel(testGuildId, null);
+    expect(getGuildChatChannel(testGuildId)).toBeNull();
   });
 });

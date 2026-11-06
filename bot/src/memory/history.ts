@@ -93,6 +93,7 @@ export function getGuildSettings(guildId: string): GuildSettingsRow | null {
       tts_engine as ttsEngine, 
       tts_voice as ttsVoice, 
       model, 
+      chat_channel_id as chatChannelId, 
       updated_at as updatedAt
     FROM guild_settings
     WHERE guild_id = ?
@@ -105,33 +106,45 @@ export function setGuildSettings(guildId: string, settings: {
   ttsEngine?: string;
   ttsVoice?: string;
   model?: string;
+  chatChannelId?: string | null;
 }): void {
   const existing = getGuildSettings(guildId);
   const now = Date.now();
   if (existing) {
     const stmt = db.prepare(`
       UPDATE guild_settings
-      SET tts_engine = ?, tts_voice = ?, model = ?, updated_at = ?
+      SET tts_engine = ?, tts_voice = ?, model = ?, chat_channel_id = ?, updated_at = ?
       WHERE guild_id = ?
     `);
     stmt.run(
       settings.ttsEngine ?? existing.ttsEngine,
       settings.ttsVoice ?? existing.ttsVoice,
       settings.model ?? existing.model,
+      settings.chatChannelId !== undefined ? settings.chatChannelId : existing.chatChannelId,
       now,
       guildId
     );
   } else {
     const stmt = db.prepare(`
-      INSERT INTO guild_settings (guild_id, tts_engine, tts_voice, model, updated_at)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO guild_settings (guild_id, tts_engine, tts_voice, model, chat_channel_id, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       guildId,
       settings.ttsEngine ?? "piper",
       settings.ttsVoice ?? "th_TH-mms_female-medium",
       settings.model ?? "qwen3.5:9b",
+      settings.chatChannelId ?? null,
       now
     );
   }
+}
+
+export function getGuildChatChannel(guildId: string): string | null {
+  const settings = getGuildSettings(guildId);
+  return settings?.chatChannelId || null;
+}
+
+export function setGuildChatChannel(guildId: string, channelId: string | null): void {
+  setGuildSettings(guildId, { chatChannelId: channelId });
 }

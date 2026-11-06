@@ -23,6 +23,7 @@ export class VoiceSession {
   private receiverManager?: VoiceReceiverManager;
   private autoLeaveTimer?: NodeJS.Timeout;
   private currentAbortController: AbortController | null = null;
+  private lastSpeakingUserId: string | null = null;
 
   constructor(voiceChannel: VoiceBasedChannel, textChannel?: TextBasedChannel) {
     this.guildId = voiceChannel.guild.id;
@@ -46,6 +47,10 @@ export class VoiceSession {
       selfMute: false,
     });
 
+    this.connection.on("stateChange", (oldState, newState) => {
+      console.log(`[VoiceSession] Connection state changed: ${oldState.status} -> ${newState.status}`);
+    });
+
     this.connection.subscribe(this.speaker.player);
   }
 
@@ -66,7 +71,11 @@ export class VoiceSession {
     );
 
     this.speaker.onFinished(() => {
-      // Bot finished speaking -> follow-up window is active
+      // Bot finished speaking -> start follow-up window from this exact moment!
+      if (this.lastSpeakingUserId) {
+        console.log(`[VoiceSession] 👂 Bot finished speaking. Follow-up window activated for user ${this.lastSpeakingUserId} (${config.FOLLOWUP_WINDOW_SEC}s)`);
+        this.wakeword.recordBotSpoke(this.lastSpeakingUserId);
+      }
     });
 
     this.connection.on(VoiceConnectionStatus.Disconnected, async () => {
@@ -91,11 +100,12 @@ export class VoiceSession {
     // 1. Check wake word or active follow-up window
     const check = this.wakeword.check(transcript, userId);
     if (!check.detected) {
-      // Ignore background conversation not addressed to Nao
+      console.log(`[VoiceSession] 💤 Dropped: No wakeword in "${transcript}" from user ${userId} (outside follow-up window)`);
       return;
     }
 
-    console.log(`[VoiceSession] Detected utterance (${check.reason}) from user ${userId}: "${transcript}"`);
+    console.log(`[VoiceSession] 🎯 WakeWord detected (${check.reason}) from user ${userId}: "${transcript}" -> Query: "${check.query}"`);
+    this.lastSpeakingUserId = userId;
 
     // Fetch user details
     let userName = "User";
@@ -148,9 +158,6 @@ export class VoiceSession {
       for (const s of remaining) {
         this.speaker.enqueueSentence(s, this.currentAbortController);
       }
-
-      // Start follow-up window for this user
-      this.wakeword.recordBotSpoke(userId);
 
       // Post bot reply transcript to text channel
       if (this.textChannel && "send" in this.textChannel && accumulatedBotReply.trim()) {

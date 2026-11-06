@@ -51,7 +51,7 @@ async function processUserQueue(userId: string, userName: string) {
   queue.delete(userId);
 
   const conversationSnippet = items
-    .map((item) => `${userName}: ${item.userText}\nนาโอ: ${item.botText}`)
+    .map((item) => `${userName}: ${item.userText}\nนาโอะ: ${item.botText}`)
     .join("\n\n");
 
   const existingFacts = getUserFacts(userId).map((f) => f.fact);

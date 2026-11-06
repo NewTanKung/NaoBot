@@ -1,10 +1,10 @@
-import { SlashCommandBuilder, ChatInputCommandInteraction, GuildMember } from "discord.js";
+import { SlashCommandBuilder, ChatInputCommandInteraction, GuildMember, PermissionsBitField } from "discord.js";
 import { VoiceSession, activeVoiceSessions } from "../../voice/session.js";
 
 export const joinCommand = {
   data: new SlashCommandBuilder()
     .setName("join")
-    .setDescription("ให้นาโอเข้าห้องสนทนาเสียงที่คุณอยู่"),
+    .setDescription("ให้นาโอะเข้าห้องสนทนาเสียงที่คุณอยู่"),
 
   async execute(interaction: ChatInputCommandInteraction) {
     const member = interaction.member as GuildMember;
@@ -12,10 +12,38 @@ export const joinCommand = {
 
     if (!voiceChannel) {
       await interaction.reply({
-        content: "⚠️ คุณต้องอยู่ในห้องสนทนาเสียง (Voice Channel) ก่อนเรียกใช้นาโอค่ะ",
+        content: "⚠️ คุณต้องอยู่ในห้องสนทนาเสียง (Voice Channel) ก่อนเรียกใช้นาโอะค่ะ",
         ephemeral: true,
       });
       return;
+    }
+
+    // Check bot presence and permissions in this voice channel
+    const botMember = voiceChannel.guild.members.me;
+    if (!botMember) {
+      await interaction.reply({
+        content: `⚠️ บอทยังไม่ได้อยู่ในเซิร์ฟเวอร์นี้ในฐานะสมาชิก (Bot Member) ค่ะ\n(ที่อนุมัติไปเป็นเพียงคำสั่งภายนอก App Integration ทำให้บอทไม่มีตัวตนเข้าห้องเสียง)\n\n👉 กรุณาคลิกลิงก์นี้เพื่อเชิญตัวบอทเข้าสู่เซิร์ฟเวอร์:\nhttps://discord.com/oauth2/authorize?client_id=${interaction.client.user?.id}&permissions=8&scope=bot%20applications.commands`,
+        ephemeral: true,
+      });
+      return;
+    }
+
+    const perms = voiceChannel.permissionsFor(botMember);
+    if (perms) {
+      if (!perms.has(PermissionsBitField.Flags.Connect)) {
+        await interaction.reply({
+          content: `⚠️ นาโอะไม่มีสิทธิ์เชื่อมต่อห้อง **${voiceChannel.name}** ค่ะ (กรุณาให้สิทธิ์ Connect)`,
+          ephemeral: true,
+        });
+        return;
+      }
+      if (!perms.has(PermissionsBitField.Flags.Speak)) {
+        await interaction.reply({
+          content: `⚠️ นาโอะไม่มีสิทธิ์พูดในห้อง **${voiceChannel.name}** ค่ะ (กรุณาให้สิทธิ์ Speak)`,
+          ephemeral: true,
+        });
+        return;
+      }
     }
 
     const guildId = interaction.guildId!;
@@ -23,13 +51,13 @@ export const joinCommand = {
     if (existingSession) {
       if (existingSession.voiceChannel.id === voiceChannel.id) {
         await interaction.reply({
-          content: `นาโออยู่ในห้อง **${voiceChannel.name}** อยู่แล้วค่ะ พูดคุยด้วยได้เลย!`,
+          content: `นาโอะอยู่ในห้อง **${voiceChannel.name}** อยู่แล้วค่ะ พูดคุยด้วยได้เลย!`,
           ephemeral: true,
         });
         return;
       } else {
         await interaction.reply({
-          content: `⚠️ ตอนนี้นาโอกำลังอยู่ในห้อง **${existingSession.voiceChannel.name}** ค่ะ กรุณาพิมพ์ \`/leave\` ก่อน`,
+          content: `⚠️ ตอนนี้นาโอะกำลังอยู่ในห้อง **${existingSession.voiceChannel.name}** ค่ะ กรุณาพิมพ์ \`/leave\` ก่อน`,
           ephemeral: true,
         });
         return;
@@ -44,7 +72,7 @@ export const joinCommand = {
       activeVoiceSessions.set(guildId, session);
 
       await interaction.editReply({
-        content: `🎧 นาโอเข้าร่วมห้อง **${voiceChannel.name}** เรียบร้อยแล้วค่ะ!\n- เรียกชื่อ **"นาโอ"** เพื่อคุยได้เลย\n- บันทึกข้อความและคำตอบลงในช่องแชทนี้\n- พิมพ์ \`/stop\` เพื่อให้นาโอหยุดพูด หรือ \`/leave\` เพื่อให้ออกจากห้อง`,
+        content: `🎧 นาโอะเข้าร่วมห้อง **${voiceChannel.name}** เรียบร้อยแล้วค่ะ!\n- เรียกชื่อ **"นาโอะ"** เพื่อคุยได้เลย\n- บันทึกข้อความและคำตอบลงในช่องแชทนี้\n- พิมพ์ \`/stop\` เพื่อให้นาโอะหยุดพูด หรือ \`/leave\` เพื่อให้ออกจากห้อง`,
       });
     } catch (err: any) {
       console.error("[JoinCommand] Error joining voice:", err);

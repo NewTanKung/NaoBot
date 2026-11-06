@@ -14,20 +14,28 @@ export async function deployCommands() {
   console.log(`[DeployCommands] Registering ${body.length} slash commands...`);
 
   try {
-    // If ALLOWED_GUILD_IDS is provided, register directly to guild for instant testing (no 1-hour global cache)
-    const allowed = config.ALLOWED_GUILD_IDS.split(",").map((s) => s.trim()).filter(Boolean);
-    if (allowed.length > 0) {
-      for (const guildId of allowed) {
-        await rest.put(
-          Routes.applicationGuildCommands(config.DISCORD_CLIENT_ID, guildId),
-          { body }
-        );
-        console.log(`[DeployCommands] Successfully registered commands to guild ${guildId}`);
+    // 1. Global deployment (for DMs and all servers)
+    await rest.put(Routes.applicationCommands(config.DISCORD_CLIENT_ID), { body });
+    console.log(`[DeployCommands] Successfully registered commands globally.`);
+
+    // 2. Instant deployment to all current guilds (bypasses 1-hour global cache)
+    try {
+      const guilds: any = await rest.get(Routes.userGuilds());
+      if (Array.isArray(guilds)) {
+        for (const guild of guilds) {
+          try {
+            await rest.put(
+              Routes.applicationGuildCommands(config.DISCORD_CLIENT_ID, guild.id),
+              { body }
+            );
+            console.log(`[DeployCommands] Instantly synced commands to server: "${guild.name}" (${guild.id})`);
+          } catch (err: any) {
+            console.warn(`[DeployCommands] Could not sync to guild ${guild.id}:`, err.message);
+          }
+        }
       }
-    } else {
-      // Global deployment
-      await rest.put(Routes.applicationCommands(config.DISCORD_CLIENT_ID), { body });
-      console.log(`[DeployCommands] Successfully registered commands globally.`);
+    } catch (err: any) {
+      console.warn("[DeployCommands] Could not fetch bot guilds for instant sync:", err.message);
     }
   } catch (error) {
     console.error("[DeployCommands] Failed to register slash commands:", error);

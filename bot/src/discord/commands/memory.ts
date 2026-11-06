@@ -4,9 +4,9 @@ import { getUserFacts, removeUserFact, clearUserFacts } from "../../memory/histo
 export const memoryCommand = {
   data: new SlashCommandBuilder()
     .setName("memory")
-    .setDescription("จัดการความจำระยะยาวที่นาโอจำเกี่ยวกับตัวคุณ")
+    .setDescription("จัดการความจำระยะยาวที่นาโอะจำเกี่ยวกับตัวคุณ")
     .addSubcommand((sub) =>
-      sub.setName("view").setDescription("ดูข้อมูลทั้งหมดที่นาโอจำเกี่ยวกับคุณ")
+      sub.setName("view").setDescription("ดูข้อมูลทั้งหมดที่นาโอะจำเกี่ยวกับคุณ")
     )
     .addSubcommand((sub) =>
       sub
@@ -17,7 +17,7 @@ export const memoryCommand = {
         )
     )
     .addSubcommand((sub) =>
-      sub.setName("clear").setDescription("ลบความจำทั้งหมดของนาโอเกี่ยวกับตัวคุณ")
+      sub.setName("clear").setDescription("ลบความจำทั้งหมดของนาโอะเกี่ยวกับตัวคุณ")
     ),
 
   async execute(interaction: ChatInputCommandInteraction) {
@@ -29,7 +29,7 @@ export const memoryCommand = {
       const facts = getUserFacts(userId);
       if (facts.length === 0) {
         await interaction.reply({
-          content: `📝 นาโอยังไม่มีข้อมูลความจำระยะยาวเกี่ยวกับคุณ **${userName}** เลยค่ะ คุยกันบ่อยๆ เดี๋ยวนาโอจำเองนะคะ!`,
+          content: `📝 นาโอะยังไม่มีข้อมูลความจำระยะยาวเกี่ยวกับคุณ **${userName}** เลยค่ะ คุยกันบ่อยๆ เดี๋ยวนาโอะจำเองนะคะ!`,
           ephemeral: true,
         });
         return;
@@ -40,7 +40,7 @@ export const memoryCommand = {
         .join("\n");
 
       await interaction.reply({
-        content: `🧠 **สิ่งที่นาโอจำได้เกี่ยวกับคุณ ${userName}:**\n${listStr}\n\n*(หากต้องการลบข้อไหน สามารถใช้ \`/memory forget id:<ID>\` ได้ค่ะ)*`,
+        content: `🧠 **สิ่งที่นาโอะจำได้เกี่ยวกับคุณ ${userName}:**\n${listStr}\n\n*(หากต้องการลบข้อไหน สามารถใช้ \`/memory forget id:<ID>\` ได้ค่ะ)*`,
         ephemeral: true,
       });
     } else if (sub === "forget") {

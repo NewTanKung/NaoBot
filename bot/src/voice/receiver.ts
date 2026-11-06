@@ -79,8 +79,8 @@ export class VoiceReceiverManager {
       // Duration check: 48000 samples/sec * 4 bytes/sample = 192,000 bytes/sec
       const durationSec = totalPcm48k.length / 192000;
 
-      // Ignore noise shorter than 0.4s
-      if (durationSec < 0.4) {
+      // Ignore noise shorter than 0.2s (allow short wake words like "นาโอะ")
+      if (durationSec < 0.2) {
         return;
       }
 
@@ -89,6 +89,7 @@ export class VoiceReceiverManager {
         const sttResult = await voiceServiceClient.transcribe(pcm16k, "th");
 
         const text = sttResult.text.trim();
+        console.log(`[VoiceReceiver] 🎙️ Audio received (${durationSec.toFixed(2)}s) from user ${userId} -> STT: "${text || "(silence/empty)"}"`);
         if (text) {
           await this.onUtterance(userId, text);
         }

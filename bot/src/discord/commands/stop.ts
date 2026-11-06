@@ -4,7 +4,7 @@ import { activeVoiceSessions } from "../../voice/session.js";
 export const stopCommand = {
   data: new SlashCommandBuilder()
     .setName("stop")
-    .setDescription("สั่งให้นาโอหยุดพูดทันที"),
+    .setDescription("สั่งให้นาโอะหยุดพูดทันที"),
 
   async execute(interaction: ChatInputCommandInteraction) {
     const guildId = interaction.guildId!;
@@ -12,7 +12,7 @@ export const stopCommand = {
 
     if (!session || !session.speaker.active) {
       await interaction.reply({
-        content: "นาโอไม่ได้กำลังพูดอยู่ค่ะ",
+        content: "นาโอะไม่ได้กำลังพูดอยู่ค่ะ",
         ephemeral: true,
       });
       return;
@@ -20,7 +20,7 @@ export const stopCommand = {
 
     session.speaker.interrupt();
     await interaction.reply({
-      content: "🛑 นาโอหยุดพูดแล้วค่ะ",
+      content: "🛑 นาโอะหยุดพูดแล้วค่ะ",
     });
   },
 };

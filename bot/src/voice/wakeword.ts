@@ -44,28 +44,17 @@ export class WakeWordDetector {
 
     const lower = cleanText.toLowerCase();
 
-    // 1. Check direct wake words
+    // 1. Check direct wake words (anywhere in sentence)
     for (const w of this.wakeWords) {
-      // Check if text starts with wake word (or wake word + punctuation/space)
-      if (lower.startsWith(w)) {
-        let stripped = cleanText.slice(w.length).trim();
-        // Remove leading punctuation like comma or colon
-        stripped = stripped.replace(/^[,:;\s]+/, "").trim();
-        return {
-          detected: true,
-          query: stripped || cleanText,
-          reason: "wakeword",
-        };
-      }
-
-      // Check if wake word appears in the first ~15 characters
       const idx = lower.indexOf(w);
-      if (idx !== -1 && idx <= 15) {
-        let stripped = cleanText.slice(idx + w.length).trim();
-        stripped = stripped.replace(/^[,:;\s]+/, "").trim();
+      if (idx !== -1) {
+        // Remove wake word from text
+        const before = cleanText.slice(0, idx).trim();
+        const after = cleanText.slice(idx + w.length).trim();
+        const combined = `${before} ${after}`.replace(/^[,:;\s]+|[,:;\s]+$/g, "").trim();
         return {
           detected: true,
-          query: stripped || cleanText,
+          query: combined || cleanText,
           reason: "wakeword",
         };
       }

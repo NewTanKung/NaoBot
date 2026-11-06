@@ -11,7 +11,7 @@ import { listInstalledModels } from "../../llm/ollama.js";
 export const modelCommand = {
   data: new SlashCommandBuilder()
     .setName("model")
-    .setDescription("เปลี่ยนโมเดลสมอง LLM ของนาโอในเซิร์ฟเวอร์นี้ (เฉพาะ Admin)")
+    .setDescription("เปลี่ยนโมเดลสมอง LLM ของนาโอะในเซิร์ฟเวอร์นี้ (เฉพาะ Admin)")
     .addStringOption((opt) =>
       opt
         .setName("name")
@@ -47,7 +47,7 @@ export const modelCommand = {
     setGuildSettings(guildId, { model: modelName });
 
     await interaction.reply({
-      content: `🧠 เปลี่ยนโมเดลสมองของนาโอในเซิร์ฟเวอร์นี้เป็น **${modelName}** เรียบร้อยแล้วค่ะ!`,
+      content: `🧠 เปลี่ยนโมเดลสมองของนาโอะในเซิร์ฟเวอร์นี้เป็น **${modelName}** เรียบร้อยแล้วค่ะ!`,
     });
   },
 };

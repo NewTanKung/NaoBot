@@ -7,6 +7,9 @@ import { resetCommand } from "./reset.js";
 import { memoryCommand } from "./memory.js";
 import { voiceCommand } from "./voice.js";
 import { modelCommand } from "./model.js";
+import { searchCommand } from "./search.js";
+import { chatChannelCommand } from "./chat-channel.js";
+import { mcpCommand } from "./mcp.js";
 
 export interface Command {
   data: {
@@ -28,6 +31,9 @@ const commandList: Command[] = [
   memoryCommand,
   voiceCommand,
   modelCommand,
+  searchCommand,
+  chatChannelCommand,
+  mcpCommand,
 ];
 
 for (const cmd of commandList) {

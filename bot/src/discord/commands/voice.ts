@@ -12,7 +12,7 @@ import { voiceServiceClient } from "../../voice-client.js";
 export const voiceCommand = {
   data: new SlashCommandBuilder()
     .setName("voice")
-    .setDescription("ตั้งค่าเสียงพูดของนาโอในเซิร์ฟเวอร์นี้ (เฉพาะ Admin)")
+    .setDescription("ตั้งค่าเสียงพูดของนาโอะในเซิร์ฟเวอร์นี้ (เฉพาะ Admin)")
     .addStringOption((opt) =>
       opt
         .setName("engine")
@@ -77,7 +77,7 @@ export const voiceCommand = {
     }
 
     await interaction.reply({
-      content: `🎙️ อัปเดตเสียงของนาโอเป็นเอนจิน **${engine}** เสียง **${voice}** เรียบร้อยแล้วค่ะ!`,
+      content: `🎙️ อัปเดตเสียงของนาโอะเป็นเอนจิน **${engine}** เสียง **${voice}** เรียบร้อยแล้วค่ะ!`,
     });
   },
 };

@@ -15,6 +15,13 @@ describe("WakeWordDetector", () => {
     expect(res.query).toBe("พรุ่งนี้มีประชุมกี่โมง");
   });
 
+  it("detects wake word at the end of sentence", () => {
+    const res = detector.check("พรุ่งนี้มีประชุมกี่โมง นาโอะ", "user123");
+    expect(res.detected).toBe(true);
+    expect(res.reason).toBe("wakeword");
+    expect(res.query).toBe("พรุ่งนี้มีประชุมกี่โมง");
+  });
+
   it("detects english wake word", () => {
     const res = detector.check("nao what time is it", "user123");
     expect(res.detected).toBe(true);

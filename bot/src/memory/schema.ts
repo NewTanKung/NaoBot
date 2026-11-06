@@ -22,6 +22,7 @@ export interface GuildSettingsRow {
   ttsEngine: string;
   ttsVoice: string;
   model: string;
+  chatChannelId?: string | null;
   updatedAt: number;
 }
 
@@ -54,6 +55,7 @@ CREATE TABLE IF NOT EXISTS guild_settings (
   tts_engine TEXT NOT NULL,
   tts_voice TEXT NOT NULL,
   model TEXT NOT NULL,
+  chat_channel_id TEXT,
   updated_at INTEGER NOT NULL
 );
 `;
