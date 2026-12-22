@@ -52,8 +52,9 @@ class F5Engine(TTSEngine):
             self._model = load_model(model_cls, model_cfg, ckpt_path, device=device)
             logger.info("F5-TTS model loaded successfully.")
         except Exception as e:
-            logger.warning(f"Could not load full F5-TTS model ({e}). F5Engine will operate in fallback mode.")
-            self._model = "fallback"
+            self._model = None
+            self._vocoder = None
+            raise RuntimeError("F5-TTS model could not be loaded. Check dependencies and checkpoint files.") from e
 
     def synthesize(self, text: str, voice: str = "default") -> np.ndarray:
         if not text.strip():
@@ -78,9 +79,8 @@ class F5Engine(TTSEngine):
                 if t_path.exists():
                     ref_text = t_path.read_text(encoding="utf-8").strip()
 
-        if self._model == "fallback" or not ref_audio_path.exists():
-            logger.info(f"F5-TTS fallback for voice '{voice}'")
-            return np.zeros(int(self.sample_rate * 0.5), dtype=np.float32)
+        if not ref_audio_path.exists():
+            raise FileNotFoundError(f"No reference audio available for voice '{voice}'")
 
         try:
             from f5_tts.infer.utils_infer import infer_process
@@ -95,4 +95,4 @@ class F5Engine(TTSEngine):
             return audio_out.astype(np.float32)
         except Exception as e:
             logger.error(f"F5-TTS synthesis error: {e}")
-            return np.zeros(int(self.sample_rate * 0.5), dtype=np.float32)
+            raise RuntimeError("F5-TTS synthesis failed") from e

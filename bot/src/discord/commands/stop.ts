@@ -1,5 +1,6 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction } from "discord.js";
 import { activeVoiceSessions } from "../../voice/session.js";
+import { stopGuildVoice } from "../../services/bot-control.js";
 
 export const stopCommand = {
   data: new SlashCommandBuilder()
@@ -10,17 +11,19 @@ export const stopCommand = {
     const guildId = interaction.guildId!;
     const session = activeVoiceSessions.get(guildId);
 
-    if (!session || !session.speaker.active) {
+    if (!session || !session.active) {
       await interaction.reply({
-        content: "นาโอะไม่ได้กำลังพูดอยู่ค่ะ",
+        content: session?.mode === "music" ? "ไม่มีเพลงที่กำลังเล่นอยู่ค่ะ" : "นาโอะไม่ได้กำลังพูดอยู่ค่ะ",
         ephemeral: true,
       });
       return;
     }
 
-    session.speaker.interrupt();
+    stopGuildVoice(guildId);
     await interaction.reply({
-      content: "🛑 นาโอะหยุดพูดแล้วค่ะ",
+      content: session.mode === "music"
+        ? "🛑 หยุดเล่นเพลงและล้างคิวเรียบร้อยแล้วค่ะ"
+        : "🛑 นาโอะหยุดพูดแล้วค่ะ",
     });
   },
 };

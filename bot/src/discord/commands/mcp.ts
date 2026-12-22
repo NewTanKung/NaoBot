@@ -12,7 +12,7 @@ export const mcpCommand = {
   data: new SlashCommandBuilder()
     .setName("mcp")
     .setDescription("จัดการและตรวจสอบสถานะ Model Context Protocol (MCP) Servers")
-    .setDMPermission(true)
+    .setDMPermission(false)
     .addSubcommand((sub) =>
       sub.setName("list").setDescription("ดูรายชื่อเซิร์ฟเวอร์ MCP และเครื่องมือทั้งหมดที่พร้อมใช้งาน")
     )
@@ -21,7 +21,7 @@ export const mcpCommand = {
     ),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    if (interaction.guild && !isAdmin(interaction.member as GuildMember)) {
+    if (!interaction.guild || !isAdmin(interaction.member as GuildMember)) {
       await interaction.reply({
         content: "⚠️ คำสั่งนี้สงวนไว้สำหรับผู้ดูแลระบบ (Admin) เท่านั้นค่ะ",
         ephemeral: true,

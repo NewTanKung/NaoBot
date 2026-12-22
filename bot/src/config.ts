@@ -32,6 +32,24 @@ const configSchema = z.object({
   TTS_VOICE: z.string().default("th_TH-mms_female-medium"),
 
   DATABASE_PATH: z.string().default("./data/naobot.db"),
+  MUSIC_DIR: z.string().default("./data/music"),
+  YT_DLP_PATH: z.string().default("yt-dlp"),
+  YT_DLP_COOKIES_FILE: z.string().default(""),
+  YT_DLP_COOKIES_FROM_BROWSER: z.string().default(""),
+  FFMPEG_PATH: z.string().default("ffmpeg"),
+  FFPROBE_PATH: z.string().default("ffprobe"),
+  DASHBOARD_ENABLED: z.string().default("false").transform(value => value === "true"),
+  DASHBOARD_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+  DASHBOARD_PUBLIC_URL: z.string().url().default("https://nao.nisapakul.com"),
+  DASHBOARD_OWNER_IDS: z.string().default(""),
+  DASHBOARD_SESSION_SECRET: z.string().default(""),
+  DASHBOARD_BRIDGE_KEY: z.string().default(""),
+  DASHBOARD_CONNECTOR: z.string().default("false").transform(value => value === "true"),
+  DASHBOARD_CONNECTOR_URL: z.string().default(""),
+  DISCORD_CLIENT_SECRET: z.string().default(""),
+  SWARM_ROUTER_URL: z.string().default(""),
+  SWARM_CONTROL_PORT: z.coerce.number().int().min(0).max(65535).default(0),
+  SWARM_CONTROL_TOKEN: z.string().default(""),
 });
 
 export type Config = z.infer<typeof configSchema>;

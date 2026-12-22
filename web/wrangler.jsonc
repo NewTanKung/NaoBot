@@ -1,0 +1,11 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "naobot-dashboard",
+  "main": "cloudflare/worker.js",
+  "compatibility_date": "2026-11-06",
+  "assets": { "directory": "dist", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "single-page-application" },
+  "routes": [{ "pattern": "nao.nisapakul.com", "custom_domain": true }],
+  "durable_objects": { "bindings": [{ "name": "NAO_BRIDGE", "class_name": "NaoBridge" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["NaoBridge"] }],
+  "observability": { "enabled": false }
+}

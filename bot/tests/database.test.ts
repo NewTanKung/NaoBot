@@ -3,13 +3,11 @@ import {
   addMessage,
   getRecentMessages,
   clearChannelMessages,
-  addUserFact,
-  getUserFacts,
-  removeUserFact,
-  clearUserFacts,
   getGuildChatChannel,
   setGuildChatChannel,
 } from "../src/memory/history.js";
+import { memoryContext } from "../src/memory/context.js";
+import { clearMemories, listMemories, noteCandidate, removeMemory, saveMemory } from "../src/memory/store.js";
 
 describe("SQLite Memory Layer", () => {
   it("records and retrieves recent messages", () => {
@@ -44,23 +42,21 @@ describe("SQLite Memory Layer", () => {
   });
 
   it("manages user facts (add, get, remove, clear)", () => {
-    const userId = "test_user_facts_999";
-    clearUserFacts(userId);
-
-    addUserFact(userId, "ชอบดื่มชาเขียวมัทฉะ");
-    addUserFact(userId, "ทำงานวิศวกรรมคอมพิวเตอร์");
-
-    let facts = getUserFacts(userId);
+    const ctx = memoryContext({ guildId: "test", channelId: "c", userId: "test_user_facts_999", userName: "User", text: "ชอบดื่มชาเขียวมัทฉะ ทำงานวิศวกรรมคอมพิวเตอร์" }, "model", "test:1");
+    clearMemories(ctx);
+    saveMemory(ctx, noteCandidate("ชอบดื่มชาเขียวมัทฉะ"));
+    saveMemory(ctx, noteCandidate("ทำงานวิศวกรรมคอมพิวเตอร์"));
+    let facts = listMemories(ctx);
     expect(facts.length).toBe(2);
-    expect(facts[0].fact).toBe("ชอบดื่มชาเขียวมัทฉะ");
+    expect(facts.some((f) => f.value === "ชอบดื่มชาเขียวมัทฉะ")).toBe(true);
 
-    removeUserFact(userId, facts[0].id);
-    facts = getUserFacts(userId);
+    removeMemory(ctx, facts.find((f) => f.value === "ชอบดื่มชาเขียวมัทฉะ")!.id);
+    facts = listMemories(ctx);
     expect(facts.length).toBe(1);
-    expect(facts[0].fact).toBe("ทำงานวิศวกรรมคอมพิวเตอร์");
+    expect(facts[0].value).toBe("ทำงานวิศวกรรมคอมพิวเตอร์");
 
-    clearUserFacts(userId);
-    expect(getUserFacts(userId).length).toBe(0);
+    clearMemories(ctx);
+    expect(listMemories(ctx).length).toBe(0);
   });
 
   it("configures and retrieves guild dedicated chat channel", () => {

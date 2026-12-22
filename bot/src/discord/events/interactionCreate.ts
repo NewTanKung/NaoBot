@@ -1,12 +1,25 @@
 import { Interaction } from "discord.js";
 import { commands } from "../commands/index.js";
 import { isGuildAllowed } from "../guards.js";
+import { isGuildBotEnabled } from "../../memory/history.js";
 
 export async function handleInteractionCreate(interaction: Interaction) {
   if (interaction.guild && !isGuildAllowed(interaction.guild)) {
     if (interaction.isRepliable()) {
       await interaction.reply({
         content: "⚠️ บอทนี้ถูกจำกัดให้ใช้งานเฉพาะเซิร์ฟเวอร์ที่ได้รับอนุญาตเท่านั้นค่ะ",
+        ephemeral: true,
+      });
+    }
+    return;
+  }
+
+  if (interaction.guild && !isGuildBotEnabled(interaction.guild.id)) {
+    if (interaction.isAutocomplete()) {
+      await interaction.respond([]).catch(() => {});
+    } else if (interaction.isRepliable()) {
+      await interaction.reply({
+        content: "⏸️ ขณะนี้นาโอะถูกปิดใช้งานชั่วคราวในเซิร์ฟเวอร์นี้ แอดมินสามารถเปิดกลับได้จากหน้าเว็บศูนย์ควบคุมค่ะ",
         ephemeral: true,
       });
     }

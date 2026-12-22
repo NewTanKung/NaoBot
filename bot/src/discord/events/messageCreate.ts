@@ -2,8 +2,8 @@ import { Message, Client } from "discord.js";
 import { isGuildAllowed, checkCooldown, isAdmin } from "../guards.js";
 import { runTurn } from "../../llm/conversation.js";
 import { StreamingMessageUpdater } from "../discord-text.js";
-import { DiscordToolUI } from "../discord-tool-ui.js";
-import { getGuildChatChannel } from "../../memory/history.js";
+import { getGuildChatChannel, isGuildBotEnabled } from "../../memory/history.js";
+import { conversationKey, discordDisplayName } from "../../memory/context.js";
 
 export async function handleMessageCreate(message: Message, client: Client) {
   // Ignore messages from bots (including self)
@@ -11,6 +11,9 @@ export async function handleMessageCreate(message: Message, client: Client) {
 
   // Check guild allowlist
   if (message.guild && !isGuildAllowed(message.guild)) return;
+
+  // Check per-guild bot enable toggle
+  if (message.guild && !isGuildBotEnabled(message.guild.id)) return;
 
   // Determine if message is directed to the bot:
   // 1. Direct message (DM)
@@ -55,20 +58,7 @@ export async function handleMessageCreate(message: Message, client: Client) {
     att.contentType?.startsWith("image/")
   );
 
-  const imagesBase64: string[] = [];
-  for (const att of imageAttachments) {
-    try {
-      const res = await fetch(att.url);
-      if (res.ok) {
-        const buffer = await res.arrayBuffer();
-        imagesBase64.push(Buffer.from(buffer).toString("base64"));
-      }
-    } catch (err) {
-      console.warn("[MessageCreate] Failed to download image attachment:", att.url, err);
-    }
-  }
-
-  if (!promptText && imagesBase64.length > 0) {
+  if (!promptText && imageAttachments.length > 0) {
     promptText = "ช่วยดูและอธิบายภาพนี้ให้ฟังหน่อยค่ะ";
   } else if (!promptText) {
     if (isMentioned || isDM) {
@@ -82,14 +72,21 @@ export async function handleMessageCreate(message: Message, client: Client) {
     await (message.channel as any).sendTyping().catch(() => {});
   }
 
-  const channelKey = message.guild ? `${message.guild.id}:${message.channel.id}` : `dm:${message.author.id}`;
-  const userName = message.member?.displayName || message.author.displayName || message.author.username;
+  const channelKey = conversationKey(message.guild?.id, message.channel.id, message.author.id);
+  const userName = discordDisplayName(message.author, message.member);
 
   const isUserAdmin = isAdmin(message.member);
-  const toolUI = new DiscordToolUI(message.channel, message);
   const updater = new StreamingMessageUpdater(message.channel, message);
 
   try {
+    await updater.start();
+    const imagesBase64: string[] = [];
+    if (imageAttachments.length) await updater.setState({ phase: "preparing", detail: "กำลังโหลดภาพ" });
+    for (const attachment of imageAttachments) {
+      const response = await fetch(attachment.url, { signal: AbortSignal.timeout(15_000) });
+      if (!response.ok) throw new Error("ดาวน์โหลดภาพไม่สำเร็จ");
+      imagesBase64.push(Buffer.from(await response.arrayBuffer()).toString("base64"));
+    }
     const turnGen = runTurn({
       channelKey,
       guildId: message.guild?.id,
@@ -100,8 +97,7 @@ export async function handleMessageCreate(message: Message, client: Client) {
       text: promptText,
       images: imagesBase64.length > 0 ? imagesBase64 : undefined,
       mode: "text",
-      onToolStart: (name, args) => toolUI.onToolStart(name, args),
-      onToolFinish: (name, args, out, err) => toolUI.onToolFinish(name, args, out, err),
+      onState: state => updater.setState(state),
     });
 
     for await (const chunk of turnGen) {
@@ -111,7 +107,6 @@ export async function handleMessageCreate(message: Message, client: Client) {
     await updater.finish();
   } catch (err: any) {
     console.error("[MessageCreate] Error answering message:", err);
-    await updater.finish();
-    await message.reply(`❌ เกิดข้อผิดพลาด: ${err.message}`).catch(() => {});
+    await updater.fail(err).catch(() => {});
   }
 }

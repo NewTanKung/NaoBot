@@ -1,5 +1,6 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction } from "discord.js";
 import { activeVoiceSessions } from "../../voice/session.js";
+import { leaveGuildVoice } from "../../services/bot-control.js";
 
 export const leaveCommand = {
   data: new SlashCommandBuilder()
@@ -19,7 +20,7 @@ export const leaveCommand = {
     }
 
     const channelName = session.voiceChannel.name;
-    session.destroy();
+    leaveGuildVoice(guildId);
 
     await interaction.reply({
       content: `👋 นาโอะออกจากห้อง **${channelName}** แล้วค่ะ ไว้คุยกันใหม่นะคะ!`,

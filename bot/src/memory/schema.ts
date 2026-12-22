@@ -7,6 +7,8 @@ export interface MessageRow {
   content: string;
   mode: "text" | "voice";
   createdAt: number;
+  contextRevision: string | null;
+  replyToUserId: string | null;
 }
 
 export interface UserFactRow {
@@ -23,6 +25,8 @@ export interface GuildSettingsRow {
   ttsVoice: string;
   model: string;
   chatChannelId?: string | null;
+  musicChannelId?: string | null;
+  enabled?: boolean;
   updatedAt: number;
 }
 
@@ -35,7 +39,8 @@ CREATE TABLE IF NOT EXISTS messages (
   role TEXT NOT NULL,
   content TEXT NOT NULL,
   mode TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  context_revision TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(channel_key, created_at);
@@ -56,6 +61,22 @@ CREATE TABLE IF NOT EXISTS guild_settings (
   tts_voice TEXT NOT NULL,
   model TEXT NOT NULL,
   chat_channel_id TEXT,
+  music_channel_id TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
   updated_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS music_tracks (
+  id TEXT PRIMARY KEY,
+  guild_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  original_filename TEXT NOT NULL,
+  file_path TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  duration_sec INTEGER,
+  uploaded_by TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_music_tracks_guild ON music_tracks(guild_id, created_at DESC);
 `;

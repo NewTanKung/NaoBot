@@ -8,6 +8,7 @@ import { isAdmin } from "../guards.js";
 import { setGuildSettings, getGuildSettings } from "../../memory/history.js";
 import { activeVoiceSessions } from "../../voice/session.js";
 import { voiceServiceClient } from "../../voice-client.js";
+import { setGuildVoice } from "../../services/bot-control.js";
 
 export const voiceCommand = {
   data: new SlashCommandBuilder()
@@ -68,13 +69,7 @@ export const voiceCommand = {
     const voice = interaction.options.getString("name", true);
     const guildId = interaction.guildId!;
 
-    setGuildSettings(guildId, { ttsEngine: engine, ttsVoice: voice });
-
-    // Update active session if running
-    const session = activeVoiceSessions.get(guildId);
-    if (session) {
-      session.speaker.setVoiceConfig(engine, voice);
-    }
+    setGuildVoice(guildId, engine, voice);
 
     await interaction.reply({
       content: `🎙️ อัปเดตเสียงของนาโอะเป็นเอนจิน **${engine}** เสียง **${voice}** เรียบร้อยแล้วค่ะ!`,

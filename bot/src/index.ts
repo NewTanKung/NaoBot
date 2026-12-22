@@ -1,10 +1,45 @@
 import { config } from "./config.js";
-import { createDiscordClient } from "./discord/client.js";
 import { voiceServiceClient } from "./voice-client.js";
 import { globalMCPManager } from "./llm/mcp/client-manager.js";
-import "./memory/db.js"; // Initialize SQLite database
+import { db } from "./memory/db.js"; // Initialize SQLite database
+import { projectRoot } from "./dashboard/files.js";
+import { createDashboard } from "./dashboard/server.js";
+import { startDashboardConnector } from "./dashboard/connector.js";
+import { SystemController } from "./services/system-control.js";
+import { startSwarmHookServer, type SwarmHookHandle } from "./services/swarm-hook.js";
+
+let dashboard: Awaited<ReturnType<typeof createDashboard>> | undefined;
+let stopConnector: (() => void) | undefined;
+let swarmHook: SwarmHookHandle | undefined;
+const system = new SystemController();
 
 async function bootstrap() {
+  if (config.SWARM_CONTROL_PORT > 0 && config.SWARM_CONTROL_TOKEN.length >= 16) {
+    swarmHook = await startSwarmHookServer({
+      port: config.SWARM_CONTROL_PORT,
+      token: config.SWARM_CONTROL_TOKEN,
+      projectRoot,
+      getClient: () => system.getClient(),
+      getDb: () => db,
+    });
+    console.log(`[SwarmHook] Listening on 127.0.0.1:${swarmHook.port}`);
+  }
+
+  if (config.DASHBOARD_ENABLED) {
+    dashboard = await createDashboard({
+      client: () => system.getClient(),
+      controls: system,
+    });
+    await dashboard.app.listen({ host: "127.0.0.1", port: config.DASHBOARD_PORT });
+    console.log(`[Dashboard] Listening on 127.0.0.1:${config.DASHBOARD_PORT}`);
+    if (config.DASHBOARD_CONNECTOR) {
+      if (config.DASHBOARD_BRIDGE_KEY.length < 32) {
+        throw new Error("DASHBOARD_BRIDGE_KEY must contain at least 32 characters");
+      }
+      stopConnector = startDashboardConnector();
+    }
+  }
+
   console.log("==================================================");
   console.log(`🤖 Starting NaoBot (${config.BOT_NAME})`);
   console.log("==================================================");
@@ -20,67 +55,39 @@ async function bootstrap() {
     console.log("✅ Voice-service is ONLINE and connected.");
   } else {
     console.warn("⚠️ Voice-service is OFFLINE or still starting up at " + config.VOICE_SERVICE_URL);
-    console.warn("   (Voice features will become active once voice-service is running)");
+    console.warn("   (Can be started from the Admin Web Dashboard or manually)");
   }
 
-  // 2. Validate Discord Token
-  if (!config.DISCORD_TOKEN || config.DISCORD_TOKEN === "your_discord_bot_token_here") {
-    console.error("❌ DISCORD_TOKEN is not configured in .env!");
-    console.error("   Please open .env and set your DISCORD_TOKEN and DISCORD_CLIENT_ID.");
-    console.error("   (See README.md for instructions on creating a Discord Bot)");
-    return;
-  }
-
-  // 3. Initialize MCP Manager
+  // 2. Initialize MCP Manager
   console.log("🔌 Initializing MCP Manager and Tools...");
   await globalMCPManager.initialize().catch((err) => {
     console.error("⚠️ Failed to initialize MCP Manager:", err);
   });
 
-  // 4. Connect to Discord
-  let client = createDiscordClient(true);
+  // 3. Connect to Discord (keep Dashboard + Connector alive even if login fails so Owner can retry from web)
   try {
-    await client.login(config.DISCORD_TOKEN);
+    await system.controlBot("start");
+    console.log("✅ บอทเชื่อมต่อ Discord สำเร็จแล้ว!");
   } catch (err: any) {
-    const isDisallowedIntents =
-      err.code === "DisallowedIntents" ||
-      err.message?.toLowerCase().includes("disallowed intents");
-
-    if (isDisallowedIntents) {
-      console.warn("--------------------------------------------------");
-      console.warn("⚠️ Discord rejected login with MessageContent intent (ยังไม่ได้เปิดใน Developer Portal)");
-      console.warn("🔄 กำลังเชื่อมต่อใหม่ในโหมด Slash Commands & Voice Channel (ไม่ต้องใช้ MessageContent)...");
-      client = createDiscordClient(false);
-      try {
-        await client.login(config.DISCORD_TOKEN);
-        console.log("--------------------------------------------------");
-        console.log("✅ บอทเชื่อมต่อ Discord สำเร็จแล้ว!");
-        console.log("💡 คำสั่ง Slash (/join, /leave, /ask, ฯลฯ) และการคุยในห้อง Voice ใช้งานได้ 100%");
-        console.log("👉 หากต้องการให้บอทตอบเมื่อพิมพ์ @mention ในช่องแชททั่วไปด้วย:");
-        console.log("   1. เข้า https://discord.com/developers/applications");
-        console.log("   2. ไปที่เมนู Bot -> เลื่อนลงมาที่ Privileged Gateway Intents");
-        console.log("   3. กดเปิดสวิตช์ [Message Content Intent] แล้วกด Save Changes");
-        console.log("--------------------------------------------------");
-      } catch (retryErr: any) {
-        console.error("❌ Failed to log in to Discord on retry:", retryErr.message);
-      }
-    } else {
-      console.error("❌ Failed to log in to Discord:", err.message);
+    console.error("❌ Failed to start Discord bot on bootstrap:", err?.message ?? err);
+    if (config.DASHBOARD_ENABLED) {
+      console.log("💡 Dashboard ยังเปิดทำงานอยู่ — เจ้าของบอทสามารถกดเปิดบอทได้จากหน้าเว็บ");
     }
   }
 }
 
-process.on("SIGINT", async () => {
+async function handleShutdown() {
+  stopConnector?.();
   console.log("\n🛑 Shutting down NaoBot...");
+  await swarmHook?.close();
   await globalMCPManager.shutdown();
+  await dashboard?.app.close();
+  await system.shutdown();
   process.exit(0);
-});
+}
 
-process.on("SIGTERM", async () => {
-  console.log("\n🛑 Shutting down NaoBot...");
-  await globalMCPManager.shutdown();
-  process.exit(0);
-});
+process.on("SIGINT", () => void handleShutdown());
+process.on("SIGTERM", () => void handleShutdown());
 
 bootstrap().catch((err) => {
   console.error("Fatal error during bootstrap:", err);

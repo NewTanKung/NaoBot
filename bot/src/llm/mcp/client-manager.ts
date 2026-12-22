@@ -9,6 +9,8 @@ export interface MCPServerConfig {
   args?: string[];
   env?: Record<string, string>;
   enabled?: boolean;
+  // Operator-maintained allowlist; all other tools require admin permission.
+  publicTools?: string[];
 }
 
 export interface MCPConfigFile {
@@ -28,6 +30,7 @@ export interface RegisteredMCPTool {
   qualifiedName: string;
   description: string;
   inputSchema: any;
+  adminOnly: boolean;
 }
 
 export class MCPClientManager {
@@ -36,8 +39,8 @@ export class MCPClientManager {
   private serverStatuses: Map<string, { status: "connected" | "error" | "disabled"; error?: string }> = new Map();
   private configPath: string;
 
-  constructor() {
-    this.configPath = this.resolveConfigPath();
+  constructor(configPath?: string) {
+    this.configPath = configPath ?? this.resolveConfigPath();
   }
 
   private resolveConfigPath(): string {
@@ -57,7 +60,14 @@ export class MCPClientManager {
     await this.reload();
   }
 
-  async reload(): Promise<void> {
+  private reloadQueue: Promise<void> = Promise.resolve();
+  reload(): Promise<void> {
+    const operation = this.reloadQueue.then(() => this.reloadInternal());
+    this.reloadQueue = operation.catch(() => {});
+    return operation;
+  }
+
+  private async reloadInternal(): Promise<void> {
     // 1. Disconnect existing transports
     for (const [name, entry] of this.clients.entries()) {
       try {
@@ -136,18 +146,8 @@ export class MCPClientManager {
             qualifiedName,
             description: t.description || `Tool from ${serverName}`,
             inputSchema: t.inputSchema || { type: "object", properties: {} },
+            adminOnly: !(Array.isArray(srv.publicTools) && srv.publicTools.includes(t.name)),
           });
-
-          // Also register under originalName if no collision
-          if (!this.tools.has(t.name)) {
-            this.tools.set(t.name, {
-              serverName,
-              originalName: t.name,
-              qualifiedName: t.name,
-              description: t.description || `Tool from ${serverName}`,
-              inputSchema: t.inputSchema || { type: "object", properties: {} },
-            });
-          }
         }
 
         console.log(`[MCP] Connected to "${serverName}" (${serverTools.length} tools registered)`);
@@ -166,11 +166,13 @@ export class MCPClientManager {
     return this.tools.get(name);
   }
 
-  listOllamaTools(): OllamaToolDefinition[] {
+  listOllamaTools(ctx?: ToolContext): OllamaToolDefinition[] {
+    if (ctx?.mode === "voice") return [];
     const list: OllamaToolDefinition[] = [];
     const seenServerOriginal = new Set<string>();
 
     for (const t of this.tools.values()) {
+      if (t.adminOnly && (!ctx?.isAdmin || ctx.externalContentUsed)) continue;
       const key = `${t.serverName}::${t.originalName}`;
       if (seenServerOriginal.has(key)) continue;
       seenServerOriginal.add(key);
@@ -178,7 +180,7 @@ export class MCPClientManager {
       list.push({
         type: "function",
         function: {
-          name: t.originalName,
+          name: t.qualifiedName,
           description: `[MCP: ${t.serverName}] ${t.description}`,
           parameters: t.inputSchema || { type: "object", properties: {} },
         },
@@ -189,10 +191,18 @@ export class MCPClientManager {
   }
 
   async callTool(name: string, rawArgs: Record<string, unknown>, ctx?: ToolContext): Promise<string> {
+    if (ctx?.mode === "voice") throw new Error("MCP tools are not available in voice mode.");
     const tool = this.tools.get(name);
     if (!tool) {
       throw new Error(`MCP tool "${name}" not found.`);
     }
+    if (tool.adminOnly && !ctx?.isAdmin) {
+      throw new Error(`MCP tool "${name}" requires administrator permission.`);
+    }
+    if (tool.adminOnly && ctx?.externalContentUsed) {
+      throw new Error("Privileged MCP tools cannot run in a turn that reads external content.");
+    }
+    ctx?.signal?.throwIfAborted();
 
     const clientEntry = this.clients.get(tool.serverName);
     if (!clientEntry) {
@@ -200,10 +210,20 @@ export class MCPClientManager {
     }
 
     try {
+      // MCP output is untrusted regardless of whether the tool is public.
+      if (ctx) ctx.externalContentUsed = true;
       const response = await clientEntry.client.callTool({
         name: tool.originalName,
         arguments: rawArgs,
-      });
+      }, undefined, { signal: ctx?.signal, timeout: 30_000 });
+      ctx?.signal?.throwIfAborted();
+
+      if (response.isError) {
+        const details = Array.isArray(response.content)
+          ? response.content.filter((c: any) => c.type === "text").map((c: any) => c.text).join("\n")
+          : "";
+        throw new Error(details.slice(0, 4000) || `MCP tool "${name}" failed.`);
+      }
 
       if (!response || !Array.isArray(response.content)) {
         return JSON.stringify(response);
@@ -216,7 +236,7 @@ export class MCPClientManager {
       return textParts.join("\n").slice(0, 4000) || "[MCP Tool execution completed with empty output]";
     } catch (err: any) {
       console.error(`[MCP] Error invoking tool "${name}":`, err);
-      return `[Error from MCP server ${tool.serverName}]: ${err.message}`;
+      throw err;
     }
   }
 

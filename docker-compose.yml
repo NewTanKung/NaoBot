@@ -40,8 +40,8 @@ services:
 
   bot:
     build:
-      context: ./bot
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: bot/Dockerfile
     container_name: naobot-discord
     restart: unless-stopped
     env_file:
@@ -52,6 +52,7 @@ services:
       - DATABASE_PATH=/app/data/naobot.db
     volumes:
       - ./data:/app/data
+      - ./config:/app/config
     depends_on:
       - ollama
       - voice-service

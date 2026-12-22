@@ -59,4 +59,4 @@ class PiperEngine(TTSEngine):
             return pcm16_to_float32(raw_bytes)
         except Exception as e:
             logger.error(f"Piper synthesis error for voice '{voice}': {e}")
-            return np.zeros(int(self.sample_rate * 0.5), dtype=np.float32)
+            raise RuntimeError(f"Piper synthesis failed for voice '{voice}'") from e

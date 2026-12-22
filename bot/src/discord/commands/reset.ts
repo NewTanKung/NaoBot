@@ -1,5 +1,6 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction } from "discord.js";
 import { clearChannelMessages } from "../../memory/history.js";
+import { conversationKey } from "../../memory/context.js";
 
 export const resetCommand = {
   data: new SlashCommandBuilder()
@@ -7,7 +8,7 @@ export const resetCommand = {
     .setDescription("ล้างประวัติการสนทนาในช่องนี้ เพื่อเริ่มคุยหัวข้อใหม่"),
 
   async execute(interaction: ChatInputCommandInteraction) {
-    const channelKey = `${interaction.guildId || "dm"}:${interaction.channelId}`;
+    const channelKey = conversationKey(interaction.guildId, interaction.channelId, interaction.user.id);
     clearChannelMessages(channelKey);
 
     await interaction.reply({

@@ -1,4 +1,4 @@
-import { GuildMember, Guild } from "discord.js";
+import { GuildMember, Guild, PermissionsBitField } from "discord.js";
 import { config } from "../config.js";
 
 const allowedGuilds = config.ALLOWED_GUILD_IDS
@@ -12,12 +12,20 @@ export function isGuildAllowed(guild: Guild | null): boolean {
   return allowedGuilds.includes(guild.id);
 }
 
-export function isAdmin(member: GuildMember | null): boolean {
+export function isAdmin(member: GuildMember | { permissions: string; roles: string[] } | null): boolean {
   if (!member) return false;
   // If user has Administrator permission
-  if (member.permissions.has("Administrator")) return true;
+  const permissions = typeof member.permissions === "string"
+    ? new PermissionsBitField(BigInt(member.permissions))
+    : member.permissions;
+  if (permissions.has("Administrator")) return true;
   // If specific ADMIN_ROLE_ID is set
-  if (config.ADMIN_ROLE_ID && member.roles.cache.has(config.ADMIN_ROLE_ID)) return true;
+  if (config.ADMIN_ROLE_ID) {
+    const hasRole = Array.isArray(member.roles)
+      ? member.roles.includes(config.ADMIN_ROLE_ID)
+      : member.roles.cache.has(config.ADMIN_ROLE_ID);
+    if (hasRole) return true;
+  }
   return false;
 }
 

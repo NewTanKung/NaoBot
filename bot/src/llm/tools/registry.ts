@@ -2,6 +2,8 @@ import type { Tool, ToolContext, OllamaToolDefinition } from "./types.js";
 import { webSearchTool, webFetchTool } from "./web-search.js";
 import { gitStatusTool, gitLogTool, terminalExecuteTool } from "./developer-tools.js";
 import { globalMCPManager } from "../mcp/client-manager.js";
+import { workspaceInfoTool } from "./workspace-info.js";
+import { memoryTool } from "./memory.js";
 
 export class ToolRegistry {
   private tools: Map<string, Tool> = new Map();
@@ -27,8 +29,10 @@ export class ToolRegistry {
 
     // 1. Local tools
     for (const tool of this.tools.values()) {
+      if (tool.name === "memory_manage" && (!ctx?.memory || ctx.externalContentUsed)) continue;
+      if (ctx?.mode === "voice" && !tool.voiceEnabled) continue;
       // If tool is adminOnly and context is non-admin, filter out
-      if (tool.adminOnly && ctx && !ctx.isAdmin) {
+      if (tool.adminOnly && (!ctx?.isAdmin || ctx.externalContentUsed)) {
         continue;
       }
 
@@ -46,48 +50,42 @@ export class ToolRegistry {
     }
 
     // 2. External MCP tools
-    const mcpTools = globalMCPManager.listOllamaTools();
+    const mcpTools = globalMCPManager.listOllamaTools(ctx);
     list.push(...mcpTools);
 
     return list;
   }
 
   async call(name: string, rawArgs: unknown, ctx: ToolContext): Promise<string> {
+    ctx.signal?.throwIfAborted();
     // 1. Check local tools
     const tool = this.tools.get(name);
     if (tool) {
+      if (ctx.mode === "voice" && !tool.voiceEnabled) {
+        throw new Error(`Tool "${name}" is not available in voice mode.`);
+      }
       if (tool.adminOnly && !ctx.isAdmin) {
-        return "⚠️ ขออภัยค่ะ เครื่องมือนี้ถูกจำกัดสิทธิ์ให้ใช้งานได้เฉพาะผู้ดูแลระบบ (Administrator) เท่านั้นนะคะ";
+        throw new Error("ขออภัยค่ะ เครื่องมือนี้ถูกจำกัดสิทธิ์ให้ใช้งานได้เฉพาะผู้ดูแลระบบ (Administrator) เท่านั้นนะคะ");
+      }
+      if (tool.adminOnly && ctx.externalContentUsed) {
+        throw new Error("Privileged tools cannot run in a turn that reads external content. Send a separate direct request.");
       }
 
       const parseResult = tool.parameters.safeParse(rawArgs || {});
       if (!parseResult.success) {
-        throw new Error(`Invalid arguments for tool "${name}": ${parseResult.error.message}`);
+        throw Object.assign(new Error(`Invalid arguments for tool "${name}": ${parseResult.error.message}`), name === "memory_manage" ? { outcome: "rejected" } : {});
       }
 
       try {
         return await tool.execute(parseResult.data, ctx);
       } catch (err: any) {
         console.error(`[ToolRegistry] Error executing tool "${name}":`, err);
-        return `Error executing tool "${name}": ${err.message || String(err)}`;
+        throw err;
       }
     }
 
     // 2. Check MCP tools
     if (globalMCPManager.hasTool(name)) {
-      const lower = name.toLowerCase();
-      const isDangerous =
-        lower.includes("write") ||
-        lower.includes("delete") ||
-        lower.includes("create") ||
-        lower.includes("modify") ||
-        lower.includes("remove") ||
-        lower.includes("execute");
-
-      if (isDangerous && !ctx.isAdmin) {
-        return "⚠️ ขออภัยค่ะ การปรับปรุงแก้ไขไฟล์หรือรันคำสั่งผ่าน MCP Server ถูกจำกัดสิทธิ์ให้ใช้งานได้เฉพาะผู้ดูแลระบบ (Administrator) เท่านั้นนะคะ";
-      }
-
       return await globalMCPManager.callTool(name, (rawArgs as any) || {}, ctx);
     }
 
@@ -102,3 +100,5 @@ globalToolRegistry.register(webFetchTool);
 globalToolRegistry.register(gitStatusTool);
 globalToolRegistry.register(gitLogTool);
 globalToolRegistry.register(terminalExecuteTool);
+globalToolRegistry.register(workspaceInfoTool);
+globalToolRegistry.register(memoryTool);

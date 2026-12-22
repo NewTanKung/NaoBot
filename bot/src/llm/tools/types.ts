@@ -6,7 +6,10 @@ export interface ToolContext {
   userId: string;
   userName: string;
   isAdmin?: boolean;
+  externalContentUsed?: boolean;
+  signal?: AbortSignal;
   mode: "text" | "voice";
+  memory?: import("../../memory/context.js").MemoryContext;
 }
 
 export interface Tool<A = any> {
@@ -19,6 +22,7 @@ export interface Tool<A = any> {
     required?: string[];
   };
   adminOnly?: boolean;
+  voiceEnabled?: boolean;
   execute(args: A, ctx: ToolContext): Promise<string>;
 }
 

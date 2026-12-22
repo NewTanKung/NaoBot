@@ -2,6 +2,7 @@ import { z } from "zod";
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
 import type { Tool } from "./types.js";
+import { PROJECT_ROOT } from "./workspace-info.js";
 
 const execAsync = promisify(exec);
 
@@ -13,17 +14,19 @@ export const gitStatusTool: Tool<Record<string, never>> = {
     type: "object",
     properties: {},
   },
-  execute: async () => {
+  execute: async (_args, ctx) => {
     try {
-      const { stdout: branch } = await execAsync("git branch --show-current", { cwd: process.cwd() });
-      const { stdout: status } = await execAsync("git status -s", { cwd: process.cwd() });
+      const { stdout: root } = await execAsync("git rev-parse --show-toplevel", { cwd: PROJECT_ROOT, signal: ctx.signal, timeout: 10_000, windowsHide: true });
+      const { stdout: branch } = await execAsync("git branch --show-current", { cwd: PROJECT_ROOT, signal: ctx.signal, timeout: 10_000, windowsHide: true });
+      const { stdout: status } = await execAsync("git status -s", { cwd: PROJECT_ROOT, signal: ctx.signal, timeout: 10_000, windowsHide: true });
 
       const cleanBranch = branch.trim() || "unknown";
       const cleanStatus = status.trim() || "Working tree clean (ไม่มีไฟล์แก้ไข)";
 
-      return `Branch: ${cleanBranch}\n\nChanged files:\n${cleanStatus}`;
+      return `Repository: ${root.trim()}\nBranch: ${cleanBranch}\n\nChanged files:\n${cleanStatus}`;
     } catch (err: any) {
-      return `Error reading git status: ${err.message}`;
+      ctx.signal?.throwIfAborted();
+      throw new Error(`Error reading git status: ${err.message}`, { cause: err });
     }
   },
 };
@@ -43,14 +46,18 @@ export const gitLogTool: Tool<{ limit?: number }> = {
       },
     },
   },
-  execute: async ({ limit = 5 }) => {
+  execute: async ({ limit = 5 }, ctx) => {
     try {
       const { stdout } = await execAsync(`git log -n ${limit} --pretty=format:"%h - %an (%ar): %s"`, {
-        cwd: process.cwd(),
+        cwd: PROJECT_ROOT,
+        signal: ctx.signal,
+        timeout: 10_000,
+        windowsHide: true,
       });
       return stdout.trim() || "No commits found.";
     } catch (err: any) {
-      return `Error reading git log: ${err.message}`;
+      ctx.signal?.throwIfAborted();
+      throw new Error(`Error reading git log: ${err.message}`, { cause: err });
     }
   },
 };
@@ -80,6 +87,7 @@ export const terminalExecuteTool: Tool<{ command: string }> = {
         timeout: 10_000,
         maxBuffer: 1024 * 50, // 50KB
         windowsHide: true,
+        signal: ctx.signal,
       });
 
       let output = "";
@@ -88,7 +96,8 @@ export const terminalExecuteTool: Tool<{ command: string }> = {
 
       return output.slice(0, 1500) || "[คำสั่งทำงานสำเร็จ แต่ไม่มีข้อความส่งกลับ]";
     } catch (err: any) {
-      return `[เกิดข้อผิดพลาดในการรันคำสั่ง]: ${err.message}`;
+      ctx.signal?.throwIfAborted();
+      throw new Error(`เกิดข้อผิดพลาดในการรันคำสั่ง: ${err.message}`, { cause: err });
     }
   },
 };

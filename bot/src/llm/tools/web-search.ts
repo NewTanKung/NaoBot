@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Tool } from "./types.js";
+import { readPublicWebpage } from "./public-web.js";
 
 export interface SearchResult {
   title: string;
@@ -11,22 +12,19 @@ export interface SearchResult {
 /**
  * Search Google News RSS (Live news, current events, recent updates)
  */
-async function searchGoogleNews(query: string, maxResults: number = 3): Promise<SearchResult[]> {
+async function searchGoogleNews(query: string, maxResults: number = 3, signal?: AbortSignal): Promise<SearchResult[]> {
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
+    const timeout = AbortSignal.timeout(4000);
 
     const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=th&gl=TH&ceid=TH:th`;
     const res = await fetch(url, {
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: {
         "User-Agent":
           "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
       },
     });
-    clearTimeout(timeout);
-
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`Google News HTTP ${res.status}`);
     const xml = await res.text();
     const results: SearchResult[] = [];
 
@@ -46,24 +44,23 @@ async function searchGoogleNews(query: string, maxResults: number = 3): Promise<
       }
     }
     return results;
-  } catch {
-    return [];
+  } catch (err) {
+    signal?.throwIfAborted();
+    throw err;
   }
 }
 
 /**
  * Search Thai & English Wikipedia (Encyclopedic facts, people, definitions, history)
  */
-async function searchWikipedia(query: string, maxResults: number = 2): Promise<SearchResult[]> {
+async function searchWikipedia(query: string, maxResults: number = 2, signal?: AbortSignal): Promise<SearchResult[]> {
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
+    const timeout = AbortSignal.timeout(4000);
 
     const url = `https://th.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&utf8=&format=json`;
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeout);
+    const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
 
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`Wikipedia HTTP ${res.status}`);
     const data: any = await res.json();
     const searchItems = data?.query?.search || [];
     const results: SearchResult[] = [];
@@ -84,24 +81,23 @@ async function searchWikipedia(query: string, maxResults: number = 2): Promise<S
       }
     }
     return results;
-  } catch {
-    return [];
+  } catch (err) {
+    signal?.throwIfAborted();
+    throw err;
   }
 }
 
 /**
  * Search DuckDuckGo Instant Answer API
  */
-async function searchDuckDuckGo(query: string): Promise<SearchResult[]> {
+async function searchDuckDuckGo(query: string, signal?: AbortSignal): Promise<SearchResult[]> {
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
+    const timeout = AbortSignal.timeout(3000);
 
     const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1`;
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timeout);
+    const res = await fetch(url, { signal: signal ? AbortSignal.any([signal, timeout]) : timeout });
 
-    if (!res.ok) return [];
+    if (!res.ok) throw new Error(`DuckDuckGo HTTP ${res.status}`);
     const data: any = await res.json();
     const results: SearchResult[] = [];
 
@@ -127,49 +123,32 @@ async function searchDuckDuckGo(query: string): Promise<SearchResult[]> {
       }
     }
     return results;
-  } catch {
-    return [];
+  } catch (err) {
+    signal?.throwIfAborted();
+    throw err;
   }
 }
 
 /**
  * Unified multi-source web search (Google News + Wikipedia + DuckDuckGo)
  */
-export async function searchWeb(query: string, maxResults: number = 4): Promise<SearchResult[]> {
-  try {
-    const [newsResults, wikiResults, ddgResults] = await Promise.all([
-      searchGoogleNews(query, 2),
-      searchWikipedia(query, 2),
-      searchDuckDuckGo(query),
-    ]);
-
-    const combined = [...newsResults, ...wikiResults, ...ddgResults];
-    return combined.slice(0, maxResults);
-  } catch (err) {
-    console.warn("[WebSearch] Multi-search error:", err);
-    return [];
+export async function searchWeb(query: string, maxResults: number = 4, signal?: AbortSignal): Promise<SearchResult[]> {
+  signal?.throwIfAborted();
+  const sources = await Promise.allSettled([
+    searchGoogleNews(query, 2, signal),
+    searchWikipedia(query, 2, signal),
+    searchDuckDuckGo(query, signal),
+  ]);
+  signal?.throwIfAborted();
+  if (sources.every((source) => source.status === "rejected")) {
+    throw new Error("ไม่สามารถเชื่อมต่อแหล่งค้นหาเว็บได้ในขณะนี้");
   }
+  return sources.flatMap((source) => source.status === "fulfilled" ? source.value : []).slice(0, maxResults);
 }
 
-export async function fetchWebpage(targetUrl: string, maxLength: number = 2500): Promise<string> {
+export async function fetchWebpage(targetUrl: string, maxLength: number = 2500, signal?: AbortSignal): Promise<string> {
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-
-    const res = await fetch(targetUrl, {
-      signal: controller.signal,
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-      },
-    });
-    clearTimeout(timeout);
-
-    if (!res.ok) {
-      return `[ไม่สามารถเปิดหน้าเว็บได้: HTTP ${res.status}]`;
-    }
-
-    const html = await res.text();
+    const html = await readPublicWebpage(targetUrl, signal);
 
     let clean = html.replace(/<head[\s\S]*?<\/head>/gi, "");
     clean = clean.replace(/<script[\s\S]*?<\/script>/gi, "");
@@ -188,12 +167,14 @@ export async function fetchWebpage(targetUrl: string, maxLength: number = 2500):
     clean = clean.replace(/\s+/g, " ").trim();
     return clean.slice(0, maxLength);
   } catch (err: any) {
-    return `[เกิดข้อผิดพลาดในการโหลดหน้าเว็บ: ${err.message}]`;
+    signal?.throwIfAborted();
+    throw new Error(`เกิดข้อผิดพลาดในการโหลดหน้าเว็บ: ${err.message}`, { cause: err });
   }
 }
 
 export const webSearchTool: Tool<{ query: string }> = {
   name: "web_search",
+  voiceEnabled: true,
   description: "ค้นหาข้อมูล ข่าวสาร สภาพอากาศ หรือเหตุการณ์ปัจจุบันจากอินเทอร์เน็ต",
   parameters: z.object({
     query: z.string().describe("คำค้นหาที่ต้องการเสิร์ชบนอินเทอร์เน็ต"),
@@ -208,8 +189,9 @@ export const webSearchTool: Tool<{ query: string }> = {
     },
     required: ["query"],
   },
-  execute: async ({ query }) => {
-    const results = await searchWeb(query, 4);
+  execute: async ({ query }, ctx) => {
+    ctx.externalContentUsed = true;
+    const results = await searchWeb(query, 4, ctx.signal);
     if (results.length === 0) return "ไม่พบข้อมูลจากอินเทอร์เน็ต";
     return results
       .map((r, i) => `${i + 1}. [${r.source}] ${r.title}\nสรุป: ${r.snippet}\nที่มา: ${r.url}`)
@@ -219,6 +201,7 @@ export const webSearchTool: Tool<{ query: string }> = {
 
 export const webFetchTool: Tool<{ url: string }> = {
   name: "web_fetch",
+  voiceEnabled: true,
   description: "อ่านและสรุปเนื้อหาจากลิงก์ URL บนอินเทอร์เน็ต",
   parameters: z.object({
     url: z.string().url().describe("ลิงก์ URL ของเว็บไซต์ที่ต้องการอ่าน"),
@@ -233,7 +216,8 @@ export const webFetchTool: Tool<{ url: string }> = {
     },
     required: ["url"],
   },
-  execute: async ({ url }) => {
-    return await fetchWebpage(url);
+  execute: async ({ url }, ctx) => {
+    ctx.externalContentUsed = true;
+    return await fetchWebpage(url, 2500, ctx.signal);
   },
 };

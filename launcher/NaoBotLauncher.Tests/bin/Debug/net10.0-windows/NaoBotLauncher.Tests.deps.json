@@ -1,0 +1,39 @@
+{
+  "runtimeTarget": {
+    "name": ".NETCoreApp,Version=v10.0",
+    "signature": ""
+  },
+  "compilationOptions": {},
+  "targets": {
+    ".NETCoreApp,Version=v10.0": {
+      "NaoBotLauncher.Tests/1.0.0": {
+        "dependencies": {
+          "NaoBotLauncher": "2.0.0"
+        },
+        "runtime": {
+          "NaoBotLauncher.Tests.dll": {}
+        }
+      },
+      "NaoBotLauncher/2.0.0": {
+        "runtime": {
+          "NaoBotLauncher.dll": {
+            "assemblyVersion": "2.0.0.0",
+            "fileVersion": "2.0.0.0"
+          }
+        }
+      }
+    }
+  },
+  "libraries": {
+    "NaoBotLauncher.Tests/1.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "NaoBotLauncher/2.0.0": {
+      "type": "project",
+      "serviceable": false,
+      "sha512": ""
+    }
+  }
+}

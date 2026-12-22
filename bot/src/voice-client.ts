@@ -12,29 +12,38 @@ export interface VoiceListResponse {
   f5: string[];
 }
 
+export function resolveVoiceBaseUrl(): string {
+  const router = config.SWARM_ROUTER_URL?.trim();
+  if (router) {
+    return `${router.replace(/\/+$/, "")}/voice`;
+  }
+  return config.VOICE_SERVICE_URL;
+}
+
 export class VoiceServiceClient {
   private baseUrl: string;
 
   constructor(baseUrl?: string) {
-    this.baseUrl = baseUrl || config.VOICE_SERVICE_URL;
+    this.baseUrl = baseUrl || resolveVoiceBaseUrl();
   }
 
   async checkHealth(): Promise<boolean> {
     try {
-      const res = await fetch(`${this.baseUrl}/health`, { method: "GET" });
+      const res = await fetch(`${this.baseUrl}/health`, { method: "GET", signal: AbortSignal.timeout(5000) });
       return res.ok;
     } catch {
       return false;
     }
   }
 
-  async transcribe(pcm16kBuffer: Buffer, language: string = "th"): Promise<STTResponse> {
+  async transcribe(pcm16kBuffer: Buffer, language: string = "th", signal?: AbortSignal): Promise<STTResponse> {
     const res = await fetch(`${this.baseUrl}/stt?lang=${encodeURIComponent(language)}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/octet-stream",
       },
       body: pcm16kBuffer,
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : AbortSignal.timeout(120_000),
     });
 
     if (!res.ok) {

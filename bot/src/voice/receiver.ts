@@ -11,6 +11,13 @@ export class VoiceReceiverManager {
   private onUtterance: UtteranceHandler;
   private onBargeIn?: BargeInHandler;
   private speakingUsers: Set<string> = new Set();
+  private stopped = new AbortController();
+  private streams = new Set<{ destroy(): unknown }>();
+  private onSpeaking = (userId: string) => {
+    if (this.stopped.signal.aborted) return;
+    this.onBargeIn?.(userId);
+    this.subscribeToUser(userId);
+  };
 
   constructor(
     connection: VoiceConnection,
@@ -26,17 +33,15 @@ export class VoiceReceiverManager {
   private init() {
     const receiver = this.connection.receiver;
 
-    receiver.speaking.on("start", (userId) => {
-      // Don't listen to bot's own voice
-      if (userId === this.connection.joinConfig.channelId) return;
+    receiver.speaking.on("start", this.onSpeaking);
+  }
 
-      // Notify potential barge-in
-      if (this.onBargeIn) {
-        this.onBargeIn(userId);
-      }
-
-      this.subscribeToUser(userId);
-    });
+  destroy(): void {
+    this.stopped.abort();
+    this.connection.receiver.speaking.off("start", this.onSpeaking);
+    for (const stream of this.streams) stream.destroy();
+    this.streams.clear();
+    this.speakingUsers.clear();
   }
 
   private subscribeToUser(userId: string) {
@@ -59,6 +64,19 @@ export class VoiceReceiverManager {
     });
 
     const pcmChunks: Buffer[] = [];
+    this.streams.add(opusStream);
+    this.streams.add(decoder);
+    const cleanup = () => {
+      this.speakingUsers.delete(userId);
+      this.streams.delete(opusStream);
+      this.streams.delete(decoder);
+    };
+    opusStream.once("close", () => { cleanup(); decoder.destroy(); });
+    opusStream.on("error", (err) => {
+      console.warn(`[VoiceReceiver] Receive error for ${userId}:`, err.message);
+      cleanup();
+      decoder.destroy();
+    });
 
     opusStream.pipe(decoder);
 
@@ -73,7 +91,7 @@ export class VoiceReceiverManager {
     opusStream.on("end", async () => {
       this.speakingUsers.delete(userId);
 
-      if (pcmChunks.length === 0) return;
+      if (this.stopped.signal.aborted || pcmChunks.length === 0) return;
 
       const totalPcm48k = Buffer.concat(pcmChunks);
       // Duration check: 48000 samples/sec * 4 bytes/sample = 192,000 bytes/sec
@@ -86,7 +104,8 @@ export class VoiceReceiverManager {
 
       try {
         const pcm16k = downsample48kStereoTo16kMono(totalPcm48k);
-        const sttResult = await voiceServiceClient.transcribe(pcm16k, "th");
+        const sttResult = await voiceServiceClient.transcribe(pcm16k, "th", this.stopped.signal);
+        if (this.stopped.signal.aborted) return;
 
         const text = sttResult.text.trim();
         console.log(`[VoiceReceiver] 🎙️ Audio received (${durationSec.toFixed(2)}s) from user ${userId} -> STT: "${text || "(silence/empty)"}"`);

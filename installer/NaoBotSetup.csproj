@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>NaoBotSetup</AssemblyName>
+    <RootNamespace>NaoBotSetup</RootNamespace>
+    <ApplicationIcon>..\launcher\Assets\nao.ico</ApplicationIcon>
+    <Version>2.0.0</Version>
+    <Company>NaoBot</Company>
+    <Product>NaoBot Installer</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\launcher\Assets\nao.ico" Link="Assets\nao.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Payload\payload.zip" LogicalName="NaoBotSetup.payload.zip" Condition="Exists('Payload\payload.zip')" />
+  </ItemGroup>
+
+  <!-- Share exact Swarm crypto, models, discovery, sync, pairing, and Windows helpers with Launcher -->
+  <ItemGroup>
+    <Compile Include="..\launcher\Swarm\SwarmModels.cs" Link="Shared\SwarmModels.cs" />
+    <Compile Include="..\launcher\Swarm\SwarmCrypto.cs" Link="Shared\SwarmCrypto.cs" />
+    <Compile Include="..\launcher\Swarm\SwarmDiscovery.cs" Link="Shared\SwarmDiscovery.cs" />
+    <Compile Include="..\launcher\Swarm\SwarmStateSync.cs" Link="Shared\SwarmStateSync.cs" />
+    <Compile Include="..\launcher\Swarm\SwarmPairing.cs" Link="Shared\SwarmPairing.cs" />
+    <Compile Include="..\launcher\Infrastructure\WindowThemeHelper.cs" Link="Shared\WindowThemeHelper.cs" />
+    <Compile Include="..\launcher\Infrastructure\StartupRegistry.cs" Link="Shared\StartupRegistry.cs" />
+  </ItemGroup>
+
+</Project>

@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Literal
 
 from fastapi import FastAPI, Request, Response, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -16,8 +16,6 @@ from .audio import (
 )
 from .textnorm import normalize_text_for_tts
 from .stt.base import STTEngine
-from .stt.faster_whisper_engine import FasterWhisperEngine
-from .stt.transformers_engine import TransformersEngine
 from .tts.piper_engine import PiperEngine
 from .tts.f5_engine import F5Engine
 
@@ -53,6 +51,7 @@ async def load_stt_model_background():
 
     def _init():
         nonlocal backend
+        from .stt.faster_whisper_engine import FasterWhisperEngine
         try:
             if backend == "faster-whisper":
                 return FasterWhisperEngine(
@@ -61,6 +60,7 @@ async def load_stt_model_background():
                     compute_type="float16" if settings.STT_DEVICE == "cuda" else "int8",
                 )
             else:
+                from .stt.transformers_engine import TransformersEngine
                 return TransformersEngine(
                     model_id=settings.resolved_stt_model,
                     device=settings.STT_DEVICE,
@@ -109,7 +109,7 @@ app = FastAPI(title="NaoBot Voice Service", lifespan=lifespan)
 
 class TTSRequest(BaseModel):
     text: str
-    engine: Optional[str] = None
+    engine: Optional[Literal["piper", "f5"]] = None
     voice: Optional[str] = None
 
 @app.get("/health")
@@ -176,6 +176,8 @@ async def speech_to_text(request: Request, lang: str = Query("th")):
 @app.post("/tts")
 async def text_to_speech(req: TTSRequest):
     engine_name = (req.engine or settings.TTS_ENGINE).lower()
+    if engine_name not in ("piper", "f5"):
+        raise HTTPException(status_code=422, detail="Unsupported TTS engine")
     voice_name = req.voice or settings.TTS_VOICE
 
     cleaned_text = normalize_text_for_tts(req.text)

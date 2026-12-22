@@ -1,0 +1,6 @@
+{
+  "name": "naobot-dashboard",
+  "pages_build_output_dir": "dist",
+  "compatibility_date": "2026-11-06",
+  "durable_objects": { "bindings": [{ "name": "NAO_BRIDGE", "class_name": "NaoBridge", "script_name": "naobot-dashboard" }] }
+}

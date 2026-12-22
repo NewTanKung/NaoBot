@@ -1,5 +1,6 @@
 import { SlashCommandBuilder, ChatInputCommandInteraction, GuildMember, PermissionsBitField } from "discord.js";
 import { VoiceSession, activeVoiceSessions } from "../../voice/session.js";
+import { joinMemberVoice } from "../../services/bot-control.js";
 
 export const joinCommand = {
   data: new SlashCommandBuilder()
@@ -49,6 +50,13 @@ export const joinCommand = {
     const guildId = interaction.guildId!;
     const existingSession = activeVoiceSessions.get(guildId);
     if (existingSession) {
+      if (existingSession.mode === "music") {
+        await interaction.reply({
+          content: `⚠️ ตอนนี้นาโอะกำลังอยู่ในโหมดเล่นเพลงที่ห้อง **${existingSession.voiceChannel.name}** ค่ะ กรุณาพิมพ์ \`/leave\` ก่อนเพื่อกลับสู่โหมดคุยเสียง`,
+          ephemeral: true,
+        });
+        return;
+      }
       if (existingSession.voiceChannel.id === voiceChannel.id) {
         await interaction.reply({
           content: `นาโอะอยู่ในห้อง **${voiceChannel.name}** อยู่แล้วค่ะ พูดคุยด้วยได้เลย!`,
@@ -67,9 +75,7 @@ export const joinCommand = {
     await interaction.deferReply();
 
     try {
-      const session = new VoiceSession(voiceChannel, interaction.channel ?? undefined);
-      await session.start();
-      activeVoiceSessions.set(guildId, session);
+      await joinMemberVoice(interaction.guild!, interaction.user.id, interaction.channel ?? undefined);
 
       await interaction.editReply({
         content: `🎧 นาโอะเข้าร่วมห้อง **${voiceChannel.name}** เรียบร้อยแล้วค่ะ!\n- เรียกชื่อ **"นาโอะ"** เพื่อคุยได้เลย\n- บันทึกข้อความและคำตอบลงในช่องแชทนี้\n- พิมพ์ \`/stop\` เพื่อให้นาโอะหยุดพูด หรือ \`/leave\` เพื่อให้ออกจากห้อง`,

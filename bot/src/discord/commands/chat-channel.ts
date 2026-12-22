@@ -5,6 +5,7 @@ import {
   ChannelType,
 } from "discord.js";
 import { getGuildChatChannel, setGuildChatChannel } from "../../memory/history.js";
+import { setChatChannel } from "../../services/bot-control.js";
 
 export const chatChannelCommand = {
   data: new SlashCommandBuilder()
@@ -44,7 +45,7 @@ export const chatChannelCommand = {
 
     if (subcommand === "set") {
       const channel = interaction.options.getChannel("channel", true);
-      setGuildChatChannel(guildId, channel.id);
+      await setChatChannel(interaction.guild!, channel.id);
 
       await interaction.reply({
         content:
@@ -58,7 +59,7 @@ export const chatChannelCommand = {
     }
 
     if (subcommand === "clear") {
-      setGuildChatChannel(guildId, null);
+      await setChatChannel(interaction.guild!, null);
       await interaction.reply({
         content:
           "🧹 **ยกเลิกห้องคุยอัตโนมัติเรียบร้อยแล้วค่ะ**\nตอนนี้นาโอะจะตอบเมื่อถูกพิมพ์ @mention หรือใช้คำสั่ง Slash เท่านั้นค่ะ",

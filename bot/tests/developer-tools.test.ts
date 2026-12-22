@@ -38,8 +38,7 @@ describe("Developer Tools", () => {
   });
 
   it("terminalExecuteTool catches execution errors gracefully", async () => {
-    const result = await terminalExecuteTool.execute({ command: "command_that_definitely_does_not_exist_xyz123" }, dummyCtx);
-    expect(typeof result).toBe("string");
-    expect(result).toContain("เกิดข้อผิดพลาดในการรันคำสั่ง");
+    await expect(terminalExecuteTool.execute({ command: "command_that_definitely_does_not_exist_xyz123" }, dummyCtx))
+      .rejects.toThrow("เกิดข้อผิดพลาดในการรันคำสั่ง");
   });
 });

@@ -10,6 +10,10 @@ import { modelCommand } from "./model.js";
 import { searchCommand } from "./search.js";
 import { chatChannelCommand } from "./chat-channel.js";
 import { mcpCommand } from "./mcp.js";
+import { thinkCommand } from "./think.js";
+import { playCommand } from "./play.js";
+import { musicChannelCommand } from "./music-channel.js";
+import { skipCommand, pauseCommand, resumeCommand, repeatCommand, queueCommand } from "./music-controls.js";
 
 export interface Command {
   data: {
@@ -33,7 +37,15 @@ const commandList: Command[] = [
   modelCommand,
   searchCommand,
   chatChannelCommand,
+  musicChannelCommand,
   mcpCommand,
+  thinkCommand,
+  playCommand,
+  skipCommand,
+  pauseCommand,
+  resumeCommand,
+  repeatCommand,
+  queueCommand,
 ];
 
 for (const cmd of commandList) {

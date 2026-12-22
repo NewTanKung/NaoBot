@@ -16,6 +16,8 @@ export class Speaker {
   private onFinishedCallback?: () => void;
   private currentVoice?: string;
   private currentEngine?: string;
+  private generation = 0;
+  private interrupted = false;
 
   constructor() {
     this.player = createAudioPlayer();
@@ -49,7 +51,8 @@ export class Speaker {
    * Enqueue a sentence to be synthesized and spoken.
    */
   enqueueSentence(sentence: string, abortController?: AbortController) {
-    if (!sentence.trim()) return;
+    if (!sentence.trim() || abortController?.signal.aborted) return;
+    this.interrupted = false;
     if (abortController) {
       this.abortController = abortController;
     }
@@ -63,9 +66,8 @@ export class Speaker {
    * Barge-in interruption: immediately stop playback, clear queue, and abort ongoing requests.
    */
   interrupt() {
-    if (!this.active) return;
-    console.log("[Speaker] Barge-in! Interrupting playback and clearing queue.");
-
+    this.generation++;
+    this.interrupted = true;
     this.queue = [];
     if (this.abortController) {
       this.abortController.abort();
@@ -78,21 +80,27 @@ export class Speaker {
 
   private async playNext() {
     if (this.queue.length === 0) {
-      if (this.onFinishedCallback) {
+      if (!this.interrupted && this.onFinishedCallback) {
         this.onFinishedCallback();
       }
       return;
     }
 
     const sentence = this.queue.shift()!;
+    const generation = this.generation;
+    const signal = this.abortController?.signal;
     this.isPlaying = true;
 
     try {
       const pcmStream = await voiceServiceClient.synthesize(sentence, {
         engine: this.currentEngine,
         voice: this.currentVoice,
-        signal: this.abortController?.signal,
+        signal,
       });
+      if (generation !== this.generation || signal?.aborted) {
+        pcmStream.destroy();
+        return;
+      }
 
       // StreamType.Raw expects 48000Hz 16-bit stereo PCM
       const resource = createAudioResource(pcmStream, {
@@ -101,7 +109,8 @@ export class Speaker {
 
       this.player.play(resource);
     } catch (err: any) {
-      if (err.name === "AbortError" || this.abortController?.signal.aborted) {
+      if (generation !== this.generation) return;
+      if (err.name === "AbortError" || signal?.aborted) {
         // Aborted due to barge-in, do not report as error
         this.isPlaying = false;
         return;
