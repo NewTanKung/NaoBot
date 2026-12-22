@@ -271,6 +271,10 @@ export class VoiceSession {
 
   private handleBargeIn(userId: string) {
     if (this.mode === "music" || this.mode === "tts") return;
+    if (this.lastSpeakingUserId && userId !== this.lastSpeakingUserId) return;
+    if (this.active) {
+      console.log(`[VoiceSession] ✋ Barge-in from user ${userId}, interrupting current turn`);
+    }
     this.interrupt();
   }
 
@@ -386,6 +390,7 @@ export class VoiceSession {
       await updater?.finish();
     } catch (err: any) {
       if (err.name === "AbortError" || currentSignal.aborted) {
+        console.log("[VoiceSession] ⏹️ Voice turn aborted before completion");
         await updater?.cancel().catch(() => {});
         return;
       }

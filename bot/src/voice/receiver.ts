@@ -6,6 +6,20 @@ import { voiceServiceClient } from "../voice-client.js";
 export type UtteranceHandler = (userId: string, transcript: string) => Promise<void>;
 export type BargeInHandler = (userId: string) => void;
 
+const BARGE_IN_MIN_BYTES = 48_000; // ~250ms of 48kHz 16-bit stereo PCM (192,000 bytes/sec)
+const BARGE_IN_RMS_THRESHOLD = 500; // ~0.015 normalized amplitude
+
+function chunkRmsInt16(buf: Buffer): number {
+  const frameCount = Math.floor(buf.length / 4);
+  if (frameCount === 0) return 0;
+  let sumSq = 0;
+  for (let i = 0; i < frameCount; i++) {
+    const sample = buf.readInt16LE(i * 4);
+    sumSq += sample * sample;
+  }
+  return Math.sqrt(sumSq / frameCount);
+}
+
 export class VoiceReceiverManager {
   private connection: VoiceConnection;
   private onUtterance: UtteranceHandler;
@@ -15,7 +29,6 @@ export class VoiceReceiverManager {
   private streams = new Set<{ destroy(): unknown }>();
   private onSpeaking = (userId: string) => {
     if (this.stopped.signal.aborted) return;
-    this.onBargeIn?.(userId);
     this.subscribeToUser(userId);
   };
 
@@ -64,6 +77,8 @@ export class VoiceReceiverManager {
     });
 
     const pcmChunks: Buffer[] = [];
+    let audibleBytes = 0;
+    let bargeInFired = false;
     this.streams.add(opusStream);
     this.streams.add(decoder);
     const cleanup = () => {
@@ -82,6 +97,13 @@ export class VoiceReceiverManager {
 
     decoder.on("data", (chunk: Buffer) => {
       pcmChunks.push(chunk);
+      if (!bargeInFired && this.onBargeIn && chunkRmsInt16(chunk) >= BARGE_IN_RMS_THRESHOLD) {
+        audibleBytes += chunk.length;
+        if (audibleBytes >= BARGE_IN_MIN_BYTES) {
+          bargeInFired = true;
+          this.onBargeIn(userId);
+        }
+      }
     });
 
     decoder.on("error", (err) => {

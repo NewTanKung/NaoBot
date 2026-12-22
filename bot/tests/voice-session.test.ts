@@ -164,4 +164,34 @@ describe("Voice session TTS mode", () => {
     const musicSession = sessionFixture({ mode: "music" });
     expect(() => musicSession.switchToAiMode()).toThrow(/โหมดเล่นเพลง/);
   });
+
+  it("ignores barge-in from other users while active user turn is running", async () => {
+    let release!: () => void;
+    let started!: () => void;
+    let signal!: AbortSignal;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const ready = new Promise<void>((resolve) => { started = resolve; });
+    mocks.runTurn.mockImplementation(async function* (input: any) {
+      signal = input.signal;
+      started();
+      await pending;
+      yield "response.";
+    });
+    const session = sessionFixture({ mode: "ai" });
+    const turn = (session as any).handleUtterance("user", "นาโอ สวัสดี");
+    await ready;
+    expect(session.active).toBe(true);
+    (session.speaker.interrupt as ReturnType<typeof vi.fn>).mockClear();
+
+    (session as any).handleBargeIn("other-user");
+    expect(signal.aborted).toBe(false);
+    expect(session.speaker.interrupt).not.toHaveBeenCalled();
+
+    (session as any).handleBargeIn("user");
+    expect(signal.aborted).toBe(true);
+    expect(session.speaker.interrupt).toHaveBeenCalledOnce();
+
+    release();
+    await turn;
+  });
 });

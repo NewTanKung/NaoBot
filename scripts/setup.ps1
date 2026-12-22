@@ -34,11 +34,11 @@ Write-Host "[OK] Bot build succeeded." -ForegroundColor Green
 Write-Host "`n--> [2/4] Setting up Python voice-service with uv..." -ForegroundColor Yellow
 Set-Location "$PSScriptRoot\..\voice-service"
 uv venv --python 3.11 --clear
-if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
-    Write-Host "[INFO] NVIDIA GPU detected — installing PyTorch CUDA (cu128)..." -ForegroundColor Cyan
-    uv pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
-}
 uv pip install -r pyproject.toml
+if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+    Write-Host "[INFO] NVIDIA GPU detected — installing PyTorch CUDA (cu128, <2.12)..." -ForegroundColor Cyan
+    uv pip install --reinstall-package torch --reinstall-package torchaudio "torch>=2.5.0,<2.12.0" "torchaudio>=2.5.0,<2.12.0" --index-url https://download.pytorch.org/whl/cu128
+}
 
 # 5. Check Hardware & CUDA
 Write-Host "`n--> [3/4] Checking Hardware & GPU Compatibility..." -ForegroundColor Yellow

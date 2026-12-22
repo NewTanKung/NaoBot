@@ -218,8 +218,8 @@ public static class UpdaterEngine
                     bool hasNvidia = await RunCommandAsync("cmd.exe", "/c nvidia-smi >nul 2>&1", voiceDir, _ => { }, ct).ConfigureAwait(false);
                     if (hasNvidia)
                     {
-                        log("[INFO] ตรวจพบ NVIDIA GPU — กำลังอัปเกรด PyTorch CUDA (cu128) สำหรับ VoxCPM2 และ Typhoon Whisper Turbo...");
-                        await RunCommandAsync("cmd.exe", "/c uv pip install --upgrade torch torchaudio --index-url https://download.pytorch.org/whl/cu128", voiceDir, log, ct).ConfigureAwait(false);
+                        log("[INFO] ตรวจพบ NVIDIA GPU — กำลังติดตั้ง PyTorch CUDA (cu128, <2.12) สำหรับ VoxCPM2 และ Typhoon Whisper Turbo...");
+                        await RunCommandAsync("cmd.exe", "/c uv pip install --reinstall-package torch --reinstall-package torchaudio \"torch>=2.5.0,<2.12.0\" \"torchaudio>=2.5.0,<2.12.0\" --index-url https://download.pytorch.org/whl/cu128", voiceDir, log, ct).ConfigureAwait(false);
                     }
                 }
                 else
