@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>NaoBotLauncher</AssemblyName>
     <RootNamespace>NaoBotLauncher</RootNamespace>
-    <Version>2.2.0</Version>
+    <Version>2.2.1</Version>
     <ApplicationIcon>Assets\nao.ico</ApplicationIcon>
   </PropertyGroup>
 
