@@ -10,7 +10,7 @@
     <AssemblyName>NaoBotSetup</AssemblyName>
     <RootNamespace>NaoBotSetup</RootNamespace>
     <ApplicationIcon>..\launcher\Assets\nao.ico</ApplicationIcon>
-    <Version>2.1.1</Version>
+    <Version>2.2.0</Version>
     <Company>NaoBot</Company>
     <Product>NaoBot Installer</Product>
   </PropertyGroup>

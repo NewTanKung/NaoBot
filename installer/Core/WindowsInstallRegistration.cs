@@ -7,7 +7,7 @@ namespace NaoBotSetup.Core;
 public static class WindowsInstallRegistration
 {
     public const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\NaoBot";
-    public const string AppVersion = "2.1.1";
+    public const string AppVersion = "2.2.0";
 
     public static void CreateShortcut(string lnkPath, string targetExe, string workingDir, string iconPath, string description)
     {
