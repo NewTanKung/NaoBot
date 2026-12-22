@@ -2,6 +2,7 @@ import { Collection, ChatInputCommandInteraction, AutocompleteInteraction } from
 import { joinCommand } from "./join.js";
 import { leaveCommand } from "./leave.js";
 import { stopCommand } from "./stop.js";
+import { sayCommand } from "./say.js";
 import { askCommand } from "./ask.js";
 import { resetCommand } from "./reset.js";
 import { memoryCommand } from "./memory.js";
@@ -30,6 +31,7 @@ const commandList: Command[] = [
   joinCommand,
   leaveCommand,
   stopCommand,
+  sayCommand,
   askCommand,
   resetCommand,
   memoryCommand,

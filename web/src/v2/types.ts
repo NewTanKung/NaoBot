@@ -97,7 +97,8 @@ export type VoiceState = {
   channelId: string;
   channelName: string;
   active: boolean;
-  mode?: "ai" | "music";
+  mode?: "ai" | "music" | "tts";
+  queueLength?: number;
   music?: {
     status: "idle" | "playing" | "paused";
     current: MusicQueueItem | null;
@@ -231,6 +232,7 @@ export interface NaoClient {
     action: "join" | "stop" | "leave",
     transcriptChannelId?: string,
   ): Promise<void>;
+  speakText(guildId: string, text: string): Promise<void>;
   getMusic(guildId: string): Promise<MusicData>;
   setMusicChannel(guildId: string, channelId: string | null): Promise<void>;
   setMusicRepeat(guildId: string, mode: RepeatMode): Promise<void>;

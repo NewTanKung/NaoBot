@@ -126,6 +126,10 @@ export function createLiveClient(): NaoClient {
       );
     },
 
+    async speakText(guildId: string, text: string) {
+      await api(`/api/guilds/${guildId}/voice/say`, "POST", { text });
+    },
+
     getMusic(guildId: string) {
       return api<MusicData>(`/api/guilds/${guildId}/music`);
     },

@@ -496,6 +496,17 @@ export function NaoAppV2({
     [client, guildId, perform, refreshGuild, refreshMusic],
   );
 
+  const handleSpeakText = useCallback(
+    async (text: string) => {
+      if (!guildId) return false;
+      return perform(async () => {
+        await client.speakText(guildId, text);
+        await refreshGuild();
+      }, "ส่งข้อความให้นาโอะพูดแล้ว");
+    },
+    [client, guildId, perform, refreshGuild],
+  );
+
   const handleToggleGuildEnabled = useCallback(
     (enabled: boolean) => {
       if (!guildId) return;
@@ -741,6 +752,7 @@ export function NaoAppV2({
                       onVoiceAction={(action) =>
                         handleVoiceAction(action, channel || undefined)
                       }
+                      onSpeakText={handleSpeakText}
                     />
                   )}
 

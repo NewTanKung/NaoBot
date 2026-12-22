@@ -133,6 +133,7 @@ export const AUDIT_ACTIONS: Record<string, string> = {
   "voice.join": "เข้าห้องเสียง",
   "voice.leave": "ออกจากห้องเสียง",
   "voice.stop": "หยุดพูด",
+  "voice.say": "สั่งบอทพูด (TTS)",
   "music.upload": "อัปโหลดเพลง MP3",
   "music.delete": "ลบเพลง MP3",
   "music.play": "สั่งเล่นเพลง",

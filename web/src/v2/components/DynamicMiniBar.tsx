@@ -114,7 +114,11 @@ export function DynamicMiniBar({
                   </span>
                   <span className="lg-minibar-text">
                     <strong>ห้องเสียง {voice.channelName}</strong>
-                    <small>โหมดสนทนา AI พร้อมฟังคำสั่งเสียง</small>
+                    <small>
+                      {voice.mode === "tts"
+                        ? "โหมดพูดตามข้อความ (TTS)"
+                        : "โหมดสนทนา AI พร้อมฟังคำสั่งเสียง"}
+                    </small>
                   </span>
                 </button>
                 <div className="lg-minibar-controls">

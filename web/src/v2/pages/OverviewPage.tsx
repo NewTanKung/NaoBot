@@ -244,7 +244,13 @@ export function OverviewPage({
               </dt>
               <dd>
                 {guild?.voice
-                  ? `${guild.voice.channelName}${guild.voice.mode === "music" ? " (โหมดเพลง)" : " (คุย AI)"}`
+                  ? `${guild.voice.channelName}${
+                      guild.voice.mode === "music"
+                        ? " (โหมดเพลง)"
+                        : guild.voice.mode === "tts"
+                          ? " (โหมด TTS)"
+                          : " (คุย AI)"
+                    }`
                   : "ยังไม่ได้เข้าห้อง"}
               </dd>
             </div>

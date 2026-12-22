@@ -12,13 +12,13 @@ import { isGuildBotEnabled } from "../src/memory/history.js";
 import { listMemories, saveMemory, noteCandidate } from "../src/memory/store.js";
 import { startActivity, updateActivity } from "../src/dashboard/activity.js";
 
-const mocks = vi.hoisted(() => ({ reload: vi.fn(), members: new Map<string, boolean>(), select: vi.fn(), voice: vi.fn(), join: vi.fn(), leave: vi.fn(), stop: vi.fn(), controlBot: vi.fn(), controlVoice: vi.fn(), setMusicChannel: vi.fn(), setMusicRepeat: vi.fn(), playMp3: vi.fn(), playYoutube: vi.fn() }));
+const mocks = vi.hoisted(() => ({ reload: vi.fn(), members: new Map<string, boolean>(), select: vi.fn(), voice: vi.fn(), join: vi.fn(), leave: vi.fn(), stop: vi.fn(), speak: vi.fn(), controlBot: vi.fn(), controlVoice: vi.fn(), setMusicChannel: vi.fn(), setMusicRepeat: vi.fn(), playMp3: vi.fn(), playYoutube: vi.fn() }));
 vi.mock("../src/voice-client.js", () => ({ voiceServiceClient: { checkHealth: async () => true, listVoices: async () => ({ piper: ["test-voice"], f5: [] }) } }));
 vi.mock("../src/llm/ollama.js", () => ({ listInstalledModels: async () => ["test-model"], getModelCapabilities: async () => ["completion", "thinking"] }));
 vi.mock("../src/llm/mcp/client-manager.js", () => ({ globalMCPManager: { reload: mocks.reload, listServers: () => [{ name: "docs", status: "connected", error: "FAKE_SECRET", tools: [{ name: "lookup", description: "FAKE_SECRET" }] }] } }));
 vi.mock("../src/voice/session.js", () => ({ activeVoiceSessions: new Map() }));
 vi.mock("../src/llm/tools/registry.js", () => ({ globalToolRegistry: { list: () => [{ function: { name: "web_search" } }] } }));
-vi.mock("../src/services/bot-control.js", () => ({ selectGuildModel: mocks.select, setGuildVoice: mocks.voice, joinMemberVoice: mocks.join, leaveGuildVoice: mocks.leave, stopGuildVoice: mocks.stop, setChatChannel: vi.fn(), setMusicChannel: mocks.setMusicChannel, setGuildMusicRepeat: mocks.setMusicRepeat, playMp3InGuild: mocks.playMp3, playYoutubeInGuild: mocks.playYoutube, skipGuildMusic: vi.fn(), pauseGuildMusic: vi.fn(), resumeGuildMusic: vi.fn() }));
+vi.mock("../src/services/bot-control.js", () => ({ selectGuildModel: mocks.select, setGuildVoice: mocks.voice, joinMemberVoice: mocks.join, leaveGuildVoice: mocks.leave, stopGuildVoice: mocks.stop, speakTextInGuild: mocks.speak, setChatChannel: vi.fn(), setMusicChannel: mocks.setMusicChannel, setGuildMusicRepeat: mocks.setMusicRepeat, playMp3InGuild: mocks.playMp3, playYoutubeInGuild: mocks.playYoutube, skipGuildMusic: vi.fn(), pauseGuildMusic: vi.fn(), resumeGuildMusic: vi.fn() }));
 const owner = "675493044279312384", admin = "111111111111111111", other = "222222222222222222", g1 = "333333333333333333", g2 = "444444444444444444";
 let server: Awaited<ReturnType<typeof createDashboard>>, root: string;
 const originalConfig = { ...config };
@@ -40,6 +40,7 @@ beforeEach(async () => {
   mocks.members.clear(); mocks.members.set(`${g1}:${admin}`, true); mocks.members.set(`${g2}:${admin}`, false);
   mocks.members.set(`${g1}:${other}`, true); mocks.reload.mockReset().mockResolvedValue(undefined);
   mocks.leave.mockReset();
+  mocks.speak.mockReset();
   mocks.controlBot.mockReset().mockImplementation(async (action: string) => ({ bot: action === "stop" ? "offline" : "online", voice: "online", voiceManaged: true }));
   mocks.controlVoice.mockReset().mockImplementation(async (action: string) => ({ bot: "online", voice: action === "stop" ? "offline" : "online", voiceManaged: action !== "stop" }));
   root = mkdtempSync(path.join(tmpdir(), "naobot-dashboard-")); mkdirSync(path.join(root, "config"));
@@ -311,5 +312,61 @@ describe("Dashboard authorization and privacy", () => {
     expect(audits).toContain("system.bot.stop");
     expect(audits).toContain("system.voice.start");
     expect(audits).toContain("guild.toggle");
+  });
+  it("protects voice say endpoint with guild auth/CSRF/validation and records audit", async () => {
+    const a = session(admin);
+    expect((await server.app.inject({ method: "POST", url: `/api/guilds/${g2}/voice/say`, headers: headers(a), payload: { text: "สวัสดี" } })).statusCode).toBe(403);
+    expect((await server.app.inject({ method: "POST", url: `/api/guilds/${g1}/voice/say`, headers: { ...headers(a), "x-csrf-token": "wrong" }, payload: { text: "สวัสดี" } })).statusCode).toBe(403);
+    expect((await server.app.inject({ method: "POST", url: `/api/guilds/${g1}/voice/say`, headers: headers(a), payload: { text: "   " } })).statusCode).toBe(400);
+    expect((await server.app.inject({ method: "POST", url: `/api/guilds/${g1}/voice/say`, headers: headers(a), payload: { text: "ก".repeat(501) } })).statusCode).toBe(400);
+    expect((await server.app.inject({ method: "POST", url: `/api/guilds/${g1}/voice/say`, headers: headers(a), payload: { text: "สวัสดี", extra: true } })).statusCode).toBe(400);
+    expect(mocks.speak).not.toHaveBeenCalled();
+
+    mocks.speak.mockResolvedValue({
+      text: "สวัสดีครับ",
+      channelId: "vc-1",
+      channelName: "Chill",
+      mode: "tts",
+      autoJoined: true,
+      queuedSentences: 1,
+      queueLength: 1,
+    });
+    const okRes = await server.app.inject({
+      method: "POST",
+      url: `/api/guilds/${g1}/voice/say`,
+      headers: headers(a),
+      payload: { text: "สวัสดีครับ" },
+    });
+    expect(okRes.statusCode).toBe(200);
+    expect(okRes.json()).toMatchObject({ ok: true, channelName: "Chill", autoJoined: true, queuedSentences: 1 });
+    expect(mocks.speak).toHaveBeenCalledWith(
+      expect.objectContaining({ id: g1 }),
+      admin,
+      "สวัสดีครับ",
+      { allowExistingChannelWithoutUser: true },
+    );
+    const audits = db.prepare("SELECT action FROM dashboard_audit ORDER BY id ASC").all().map((r: any) => r.action);
+    expect(audits).toContain("voice.say");
+
+    mocks.speak.mockRejectedValue(new Error("ตอนนี้นาโอะกำลังอยู่ในโหมดเล่นเพลง กรุณาใช้ /leave ก่อนค่ะ"));
+    const failRes = await server.app.inject({
+      method: "POST",
+      url: `/api/guilds/${g1}/voice/say`,
+      headers: headers(a),
+      payload: { text: "สวัสดีครับ" },
+    });
+    expect(failRes.statusCode).toBe(422);
+    expect(failRes.json().error).toContain("โหมดเล่นเพลง");
+
+    mocks.speak.mockRejectedValue(new Error("ECONNREFUSED /secret/path"));
+    const upstreamRes = await server.app.inject({
+      method: "POST",
+      url: `/api/guilds/${g1}/voice/say`,
+      headers: headers(a),
+      payload: { text: "สวัสดีครับ" },
+    });
+    expect(upstreamRes.statusCode).toBe(422);
+    expect(upstreamRes.json().error).toBe("ไม่สามารถสั่งให้บอทพูดได้");
+    expect(upstreamRes.body).not.toContain("/secret/path");
   });
 });

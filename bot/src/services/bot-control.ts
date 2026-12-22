@@ -3,9 +3,22 @@ import { randomUUID } from "node:crypto";
 import { getModelCapabilities } from "../llm/ollama.js";
 import { getGuildMusicChannel, setGuildSettings } from "../memory/history.js";
 import { activeVoiceSessions, VoiceSession } from "../voice/session.js";
+import { voiceServiceClient } from "../voice-client.js";
 import { musicStore } from "../music/store.js";
 import { resolveYoutube } from "../music/youtube.js";
 import type { MusicQueueSnapshot, MusicTrack, RepeatMode } from "../music/types.js";
+
+export const MAX_SAY_TEXT_LENGTH = 500;
+
+export function sanitizeSayText(rawText: string): string {
+  return rawText
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/https?:\/\/\S+|www\.\S+/gi, " ")
+    .replace(/<a?:[a-zA-Z0-9_]+:\d+>/g, " ")
+    .replace(/<@!?\d+>|<@&\d+>|<#\d+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
 export async function selectGuildModel(guildId: string, model: string) {
   const capabilities = await getModelCapabilities(model);
@@ -101,7 +114,12 @@ export async function joinMemberVoice(guild: Guild, userId: string, transcript?:
       if (current.mode === "music") {
         throw new Error("ตอนนี้นาโอะอยู่ในโหมดเล่นเพลง กรุณาใช้ /leave ก่อนเพื่อกลับโหมดคุยเสียง");
       }
-      if (current.voiceChannel.id === channel.id) return current;
+      if (current.voiceChannel.id === channel.id) {
+        if (current.mode === "tts") {
+          current.switchToAiMode(transcript);
+        }
+        return current;
+      }
       throw new Error("บอทอยู่ในห้องอื่นแล้ว กรุณาออกจากห้องเดิมก่อน");
     }
     const session = new VoiceSession(channel, transcript, "ai");
@@ -241,6 +259,90 @@ export function getGuildMusicState(guildId: string): MusicQueueSnapshot | null {
   const session = activeVoiceSessions.get(guildId);
   if (!session || session.mode !== "music" || !session.musicPlayer) return null;
   return session.musicPlayer.getSnapshot();
+}
+
+export async function ensureTtsSession(
+  guild: Guild,
+  userId: string,
+  options?: { allowExistingChannelWithoutUser?: boolean },
+) {
+  if (joining.has(guild.id)) throw new Error("กำลังเข้าห้องเสียง กรุณารอสักครู่");
+  joining.add(guild.id);
+  try {
+    const current = activeVoiceSessions.get(guild.id);
+    if (current) {
+      if (current.mode === "music") {
+        throw new Error("ตอนนี้นาโอะกำลังอยู่ในโหมดเล่นเพลง กรุณาใช้ /leave ก่อนค่ะ");
+      }
+      if (!options?.allowExistingChannelWithoutUser) {
+        const member = await guild.members.fetch({ user: userId, force: true });
+        if (member.voice.channel?.id !== current.voiceChannel.id) {
+          throw new Error(
+            `คุณต้องอยู่ในห้องเสียงเดียวกับนาโอะ (**${current.voiceChannel.name}**) ก่อนจึงจะสั่งพูดได้ค่ะ`,
+          );
+        }
+      }
+      return { session: current, autoJoined: false };
+    }
+    const member = await guild.members.fetch({ user: userId, force: true });
+    const channel = member.voice.channel;
+    if (!channel || channel.type !== ChannelType.GuildVoice) {
+      throw new Error("คุณต้องอยู่ในห้องเสียงปกติก่อน");
+    }
+    const me = guild.members.me ?? await guild.members.fetchMe();
+    if (!channel.permissionsFor(me)?.has([
+      PermissionsBitField.Flags.ViewChannel,
+      PermissionsBitField.Flags.Connect,
+      PermissionsBitField.Flags.Speak,
+    ])) {
+      throw new Error("บอทไม่มีสิทธิ์ Connect/Speak ในห้องนี้");
+    }
+    const session = new VoiceSession(channel, undefined, "tts");
+    try {
+      await session.start();
+      activeVoiceSessions.set(guild.id, session);
+      return { session, autoJoined: true };
+    } catch (error) {
+      session.destroy();
+      throw error;
+    }
+  } finally {
+    joining.delete(guild.id);
+  }
+}
+
+export async function speakTextInGuild(
+  guild: Guild,
+  userId: string,
+  rawText: string,
+  options?: { allowExistingChannelWithoutUser?: boolean },
+) {
+  const trimmed = rawText.trim();
+  if (!trimmed) {
+    throw new Error("กรุณาพิมพ์ข้อความที่ต้องการให้นาโอะพูดค่ะ");
+  }
+  if (trimmed.length > MAX_SAY_TEXT_LENGTH) {
+    throw new Error(`ข้อความต้องไม่เกิน ${MAX_SAY_TEXT_LENGTH} ตัวอักษรค่ะ`);
+  }
+  const cleaned = sanitizeSayText(trimmed);
+  if (!cleaned || !/[A-Za-z0-9\u0E00-\u0E7F]/.test(cleaned)) {
+    throw new Error("ไม่พบข้อความที่สามารถอ่านออกเสียงได้ (ระบบจะข้ามลิงก์ อิโมจิ และแท็ก Discord)");
+  }
+  const healthy = await voiceServiceClient.checkHealth();
+  if (!healthy) {
+    throw new Error("ไม่สามารถเชื่อมต่อบริการเสียง (Voice Service) ได้ในขณะนี้");
+  }
+  const { session, autoJoined } = await ensureTtsSession(guild, userId, options);
+  const { queuedSentences, queueLength } = session.speakText(cleaned);
+  return {
+    text: cleaned,
+    channelId: session.voiceChannel.id,
+    channelName: session.voiceChannel.name,
+    mode: session.mode,
+    autoJoined,
+    queuedSentences,
+    queueLength,
+  };
 }
 
 export function leaveGuildVoice(guildId: string) { activeVoiceSessions.get(guildId)?.destroy(); }

@@ -618,6 +618,33 @@ export class PreviewMockClient implements NaoClient {
     }
   }
 
+  async speakText(guildId: string, text: string) {
+    await sleep(140);
+    this.assertNotError();
+    const g = this.guildDetails[guildId];
+    if (!g) return;
+    if (g.voice?.mode === "music") {
+      throw new Error("ตอนนี้นาโอะกำลังอยู่ในโหมดเล่นเพลง กรุณาใช้ /leave ก่อนค่ะ");
+    }
+    if (!text.trim()) {
+      throw new Error("กรุณาพิมพ์ข้อความที่ต้องการให้นาโอะพูดค่ะ");
+    }
+    if (!g.voice) {
+      g.voice = {
+        channelId: "vc-1",
+        channelName: "General Voice",
+        active: true,
+        mode: "tts",
+        queueLength: 1,
+        music: null,
+      };
+    } else {
+      g.voice.active = true;
+      g.voice.queueLength = (g.voice.queueLength ?? 0) + 1;
+    }
+    this.pushAudit("voice.say", guildId);
+  }
+
   async getMusic(guildId: string) {
     await sleep(60);
     const tracks = this.tracksByGuild[guildId] ?? [];

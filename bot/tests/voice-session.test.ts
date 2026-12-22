@@ -1,22 +1,55 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { VoiceSession, activeVoiceSessions } from "../src/voice/session.js";
+import { MAX_SPEAKER_QUEUE } from "../src/voice/speaker.js";
 
-const mocks = vi.hoisted(() => ({ runTurn: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  runTurn: vi.fn(),
+  joinVoiceChannel: vi.fn(),
+  receiverCreated: vi.fn(),
+}));
 vi.mock("../src/llm/conversation.js", () => ({ runTurn: mocks.runTurn }));
 vi.mock("../src/memory/history.js", () => ({ getGuildSettings: () => null }));
+vi.mock("@discordjs/voice", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@discordjs/voice")>();
+  return {
+    ...actual,
+    joinVoiceChannel: mocks.joinVoiceChannel,
+  };
+});
+vi.mock("../src/voice/receiver.js", () => ({
+  VoiceReceiverManager: vi.fn().mockImplementation((...args: unknown[]) => {
+    mocks.receiverCreated(...args);
+    return { destroy: vi.fn() };
+  }),
+}));
 
-function sessionFixture() {
+beforeEach(() => {
+  mocks.runTurn.mockReset();
+  mocks.joinVoiceChannel.mockReset();
+  mocks.receiverCreated.mockReset();
+});
+
+function sessionFixture(overrides: Record<string, unknown> = {}) {
   // Exercise the session lifecycle without joining Discord or creating audio devices.
   const session = Object.create(VoiceSession.prototype) as VoiceSession;
   Object.assign(session, {
     guildId: "voice-test",
-    voiceChannel: { id: "channel", guild: { members: { fetch: vi.fn().mockResolvedValue({ displayName: "User" }) } } },
+    voiceChannel: { id: "channel", name: "Voice", guild: { voiceAdapterCreator: {}, members: { fetch: vi.fn().mockResolvedValue({ displayName: "User" }) } } },
     wakeword: { check: () => ({ detected: true, query: "hello", reason: "wakeword" }) },
-    speaker: { active: false, interrupt: vi.fn(), enqueueSentence: vi.fn() },
-    connection: { destroy: vi.fn() },
+    speaker: {
+      active: false,
+      queueLength: 0,
+      pendingCount: 0,
+      player: {},
+      interrupt: vi.fn(),
+      enqueueSentence: vi.fn(),
+      onFinished: vi.fn(),
+    },
+    connection: { destroy: vi.fn(), subscribe: vi.fn() },
     receiverManager: { destroy: vi.fn() },
     currentAbortController: null,
     destroyed: false,
+    ...overrides,
   });
   return session;
 }
@@ -53,5 +86,82 @@ describe("Voice session cancellation", () => {
       expect(session.connection.destroy).toHaveBeenCalledOnce();
     }
     activeVoiceSessions.delete(session.guildId);
+  });
+});
+
+describe("Voice session TTS mode", () => {
+  it("ignores barge-in and utterances in tts mode", async () => {
+    const session = sessionFixture({ mode: "tts" });
+    (session as any).handleBargeIn("user");
+    expect(session.speaker.interrupt).not.toHaveBeenCalled();
+
+    await (session as any).handleUtterance("user", "นาโอะ สวัสดี");
+    expect(mocks.runTurn).not.toHaveBeenCalled();
+    expect(session.speaker.enqueueSentence).not.toHaveBeenCalled();
+  });
+
+  it("splits text and enqueues sentences sequentially in speakText", () => {
+    const session = sessionFixture({
+      mode: "tts",
+      speaker: {
+        active: false,
+        queueLength: 0,
+        pendingCount: 2,
+        player: {},
+        interrupt: vi.fn(),
+        enqueueSentence: vi.fn(),
+        onFinished: vi.fn(),
+      },
+    });
+    const result = session.speakText("สวัสดีครับ.\nทดสอบประโยคที่สองครับ!");
+    expect(result).toEqual({ queuedSentences: 2, queueLength: 2 });
+    expect(session.speaker.enqueueSentence).toHaveBeenNthCalledWith(1, "สวัสดีครับ.");
+    expect(session.speaker.enqueueSentence).toHaveBeenNthCalledWith(2, "ทดสอบประโยคที่สองครับ!");
+  });
+
+  it("rejects speakText in music mode and when the queue exceeds MAX_SPEAKER_QUEUE", () => {
+    const musicSession = sessionFixture({ mode: "music" });
+    expect(() => musicSession.speakText("สวัสดี")).toThrow(/โหมดเล่นเพลง/);
+
+    const fullSession = sessionFixture({
+      mode: "tts",
+      speaker: {
+        active: true,
+        queueLength: MAX_SPEAKER_QUEUE,
+        pendingCount: MAX_SPEAKER_QUEUE + 1,
+        player: {},
+        interrupt: vi.fn(),
+        enqueueSentence: vi.fn(),
+        onFinished: vi.fn(),
+      },
+    });
+    expect(() => fullSession.speakText("ข้อความใหม่")).toThrow(/คิวข้อความพูดเต็มแล้ว/);
+    expect(fullSession.speaker.enqueueSentence).not.toHaveBeenCalled();
+  });
+
+  it("upgrades tts mode to ai mode with selfDeaf=false and initializes receiver", () => {
+    const subscribe = vi.fn();
+    mocks.joinVoiceChannel.mockReturnValue({ destroy: vi.fn(), subscribe });
+    const session = sessionFixture({ mode: "tts", receiverManager: undefined });
+    const textChannel = { id: "txt-1" } as any;
+
+    session.switchToAiMode(textChannel);
+
+    expect(mocks.joinVoiceChannel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        channelId: "channel",
+        guildId: "voice-test",
+        selfDeaf: false,
+        selfMute: false,
+      })
+    );
+    expect(session.mode).toBe("ai");
+    expect(session.textChannel).toBe(textChannel);
+    expect(subscribe).toHaveBeenCalledWith(session.speaker.player);
+    expect(mocks.receiverCreated).toHaveBeenCalledOnce();
+    expect(session.speaker.onFinished).toHaveBeenCalledOnce();
+
+    const musicSession = sessionFixture({ mode: "music" });
+    expect(() => musicSession.switchToAiMode()).toThrow(/โหมดเล่นเพลง/);
   });
 });

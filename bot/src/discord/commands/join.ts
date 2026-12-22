@@ -49,7 +49,12 @@ export const joinCommand = {
 
     const guildId = interaction.guildId!;
     const existingSession = activeVoiceSessions.get(guildId);
-    if (existingSession) {
+    const switchingFromTts = Boolean(
+      existingSession &&
+      existingSession.mode === "tts" &&
+      existingSession.voiceChannel.id === voiceChannel.id
+    );
+    if (existingSession && !switchingFromTts) {
       if (existingSession.mode === "music") {
         await interaction.reply({
           content: `⚠️ ตอนนี้นาโอะกำลังอยู่ในโหมดเล่นเพลงที่ห้อง **${existingSession.voiceChannel.name}** ค่ะ กรุณาพิมพ์ \`/leave\` ก่อนเพื่อกลับสู่โหมดคุยเสียง`,
@@ -78,7 +83,9 @@ export const joinCommand = {
       await joinMemberVoice(interaction.guild!, interaction.user.id, interaction.channel ?? undefined);
 
       await interaction.editReply({
-        content: `🎧 นาโอะเข้าร่วมห้อง **${voiceChannel.name}** เรียบร้อยแล้วค่ะ!\n- เรียกชื่อ **"นาโอะ"** เพื่อคุยได้เลย\n- บันทึกข้อความและคำตอบลงในช่องแชทนี้\n- พิมพ์ \`/stop\` เพื่อให้นาโอะหยุดพูด หรือ \`/leave\` เพื่อให้ออกจากห้อง`,
+        content: switchingFromTts
+          ? `🎧 สลับจากโหมด TTS เป็นโหมดคุยเสียง AI ในห้อง **${voiceChannel.name}** เรียบร้อยแล้วค่ะ!\n- เรียกชื่อ **"นาโอะ"** เพื่อคุยได้เลย (ยังใช้ \`/say\` ต่อได้ตามปกติ)\n- พิมพ์ \`/stop\` เพื่อให้นาโอะหยุดพูด หรือ \`/leave\` เพื่อให้ออกจากห้อง`
+          : `🎧 นาโอะเข้าร่วมห้อง **${voiceChannel.name}** เรียบร้อยแล้วค่ะ!\n- เรียกชื่อ **"นาโอะ"** เพื่อคุยได้เลย\n- บันทึกข้อความและคำตอบลงในช่องแชทนี้\n- พิมพ์ \`/stop\` เพื่อให้นาโอะหยุดพูด หรือ \`/leave\` เพื่อให้ออกจากห้อง`,
       });
     } catch (err: any) {
       console.error("[JoinCommand] Error joining voice:", err);

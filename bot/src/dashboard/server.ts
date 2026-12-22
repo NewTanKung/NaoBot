@@ -30,6 +30,7 @@ import {
   joinMemberVoice,
   leaveGuildVoice,
   stopGuildVoice,
+  speakTextInGuild,
   playMp3InGuild,
   playYoutubeInGuild,
   skipGuildMusic,
@@ -309,6 +310,10 @@ export async function createDashboard(options: {
           channelName: session.voiceChannel.name,
           active: session.active,
           mode: session.mode ?? "ai",
+          queueLength:
+            session.mode === "music"
+              ? (session.musicPlayer?.getSnapshot().queue.length ?? 0)
+              : (session.speaker?.pendingCount ?? 0),
           music: session.musicPlayer?.getSnapshot() ?? null,
         }
       : null;
@@ -448,6 +453,41 @@ export async function createDashboard(options: {
         guild.id,
       );
       return { ok: true };
+    },
+  );
+  app.post<{ Params: { id: string } }>(
+    "/api/guilds/:id/voice/say",
+    async (request) => {
+      const guild = await auth.guild(
+        request.dashboardSession!,
+        request.params.id,
+      );
+      const body = z
+        .object({ text: bodyText })
+        .strict()
+        .parse(request.body);
+      try {
+        const result = await speakTextInGuild(
+          guild,
+          request.dashboardSession!.user.id,
+          body.text,
+          { allowExistingChannelWithoutUser: true },
+        );
+        store.audit(request.dashboardSession!.user.id, "voice.say", guild.id);
+        return {
+          ok: true,
+          voice: voiceState(guild.id),
+          channelName: result.channelName,
+          autoJoined: result.autoJoined,
+          queuedSentences: result.queuedSentences,
+        };
+      } catch (err: any) {
+        const message =
+          typeof err?.message === "string" && /[\u0E00-\u0E7F]/.test(err.message)
+            ? err.message
+            : "ไม่สามารถสั่งให้บอทพูดได้";
+        throw new HttpError(422, message);
+      }
     },
   );
   app.post<{ Params: { id: string; action: string } }>(

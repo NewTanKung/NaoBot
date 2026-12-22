@@ -5,7 +5,7 @@ import {
   entersState,
 } from "@discordjs/voice";
 import { VoiceBasedChannel, TextBasedChannel, User } from "discord.js";
-import { Speaker } from "./speaker.js";
+import { Speaker, MAX_SPEAKER_QUEUE } from "./speaker.js";
 import { VoiceReceiverManager } from "./receiver.js";
 import { WakeWordDetector } from "./wakeword.js";
 import { SentenceSplitter } from "../llm/sentence-splitter.js";
@@ -17,7 +17,7 @@ import { StreamingMessageUpdater } from "../discord/discord-text.js";
 import { MusicPlayer } from "../music/player.js";
 import { buildMusicCardMessage } from "../music/card.js";
 
-export type VoiceSessionMode = "ai" | "music";
+export type VoiceSessionMode = "ai" | "music" | "tts";
 
 const MUSIC_IDLE_LEAVE_MS = 180_000;
 
@@ -62,7 +62,7 @@ export class VoiceSession {
       channelId: voiceChannel.id,
       guildId: this.guildId,
       adapterCreator: voiceChannel.guild.voiceAdapterCreator,
-      selfDeaf: mode === "music",
+      selfDeaf: mode === "music" || mode === "tts",
       selfMute: false,
     });
 
@@ -176,7 +176,7 @@ export class VoiceSession {
     }
     if (this.mode === "music") return;
 
-    console.log(`[VoiceSession] Switching guild ${this.guildId} from AI mode to MUSIC mode (disabling STT & TTS)`);
+    console.log(`[VoiceSession] Switching guild ${this.guildId} from ${this.mode} mode to MUSIC mode (disabling STT & TTS)`);
     // Abort any running LLM generation and stop TTS playback
     this.currentAbortController?.abort();
     this.currentAbortController = null;
@@ -200,6 +200,48 @@ export class VoiceSession {
     this.startMusicIdleTimer();
   }
 
+  switchToAiMode(textChannel?: TextBasedChannel): void {
+    if (textChannel) {
+      this.textChannel = textChannel;
+    }
+    if (this.mode === "ai") return;
+    if (this.mode === "music") {
+      throw new Error("ตอนนี้นาโอะอยู่ในโหมดเล่นเพลง กรุณาใช้ /leave ก่อนเพื่อกลับโหมดคุยเสียง");
+    }
+
+    console.log(`[VoiceSession] Switching guild ${this.guildId} from ${this.mode} mode to AI mode (enabling STT & follow-up)`);
+    this.connection = joinVoiceChannel({
+      channelId: this.voiceChannel.id,
+      guildId: this.guildId,
+      adapterCreator: this.voiceChannel.guild.voiceAdapterCreator,
+      selfDeaf: false,
+      selfMute: false,
+    });
+
+    this.mode = "ai";
+    this.connection.subscribe(this.speaker.player);
+    this.initAiReceiver();
+  }
+
+  private initAiReceiver(): void {
+    this.receiverManager?.destroy();
+    // Initialize receiver with barge-in and utterance callbacks
+    this.receiverManager = new VoiceReceiverManager(
+      this.connection,
+      (userId, text) => this.handleUtterance(userId, text),
+      (userId) => this.handleBargeIn(userId)
+    );
+
+    this.speaker.onFinished(() => {
+      if (this.mode === "music" || this.mode === "tts") return;
+      // Bot finished speaking -> start follow-up window from this exact moment!
+      if (this.lastSpeakingUserId) {
+        console.log(`[VoiceSession] 👂 Bot finished speaking. Follow-up window activated for user ${this.lastSpeakingUserId} (${config.FOLLOWUP_WINDOW_SEC}s)`);
+        this.wakeword.recordBotSpoke(this.lastSpeakingUserId);
+      }
+    });
+  }
+
   async start(): Promise<void> {
     try {
       await entersState(this.connection, VoiceConnectionStatus.Ready, 20_000);
@@ -210,22 +252,8 @@ export class VoiceSession {
     }
 
     if (this.mode === "ai") {
-      // Initialize receiver with barge-in and utterance callbacks
-      this.receiverManager = new VoiceReceiverManager(
-        this.connection,
-        (userId, text) => this.handleUtterance(userId, text),
-        (userId) => this.handleBargeIn(userId)
-      );
-
-      this.speaker.onFinished(() => {
-        if (this.mode === "music") return;
-        // Bot finished speaking -> start follow-up window from this exact moment!
-        if (this.lastSpeakingUserId) {
-          console.log(`[VoiceSession] 👂 Bot finished speaking. Follow-up window activated for user ${this.lastSpeakingUserId} (${config.FOLLOWUP_WINDOW_SEC}s)`);
-          this.wakeword.recordBotSpoke(this.lastSpeakingUserId);
-        }
-      });
-    } else {
+      this.initAiReceiver();
+    } else if (this.mode === "music") {
       this.startMusicIdleTimer();
     }
 
@@ -242,8 +270,34 @@ export class VoiceSession {
   }
 
   private handleBargeIn(userId: string) {
-    if (this.mode === "music") return;
+    if (this.mode === "music" || this.mode === "tts") return;
     this.interrupt();
+  }
+
+  speakText(text: string): { queuedSentences: number; queueLength: number } {
+    if (this.destroyed) {
+      throw new Error("เซสชันเสียงถูกปิดไปแล้ว");
+    }
+    if (this.mode === "music") {
+      throw new Error("ตอนนี้นาโอะกำลังอยู่ในโหมดเล่นเพลง กรุณาใช้ /leave ก่อนค่ะ");
+    }
+    const splitter = new SentenceSplitter();
+    const sentences = [...splitter.push(text), ...splitter.flush()];
+    if (sentences.length === 0) {
+      throw new Error("ไม่พบข้อความที่สามารถอ่านออกเสียงได้");
+    }
+    if (this.speaker.queueLength + sentences.length > MAX_SPEAKER_QUEUE) {
+      throw new Error(
+        `คิวข้อความพูดเต็มแล้ว (สูงสุด ${MAX_SPEAKER_QUEUE} ประโยค) กรุณารอสักครู่หรือใช้ /stop เพื่อล้างคิว`
+      );
+    }
+    for (const sentence of sentences) {
+      this.speaker.enqueueSentence(sentence);
+    }
+    return {
+      queuedSentences: sentences.length,
+      queueLength: this.speaker.pendingCount,
+    };
   }
 
   get active(): boolean {
@@ -265,7 +319,7 @@ export class VoiceSession {
   }
 
   private async handleUtterance(userId: string, transcript: string) {
-    if (this.destroyed || this.mode === "music") return;
+    if (this.destroyed || this.mode === "music" || this.mode === "tts") return;
     // 1. Check wake word or active follow-up window
     const check = this.wakeword.check(transcript, userId);
     if (!check.detected) {
