@@ -32,7 +32,7 @@ public sealed class SwarmComputeRouter : IAsyncDisposable
     private readonly Func<IReadOnlyList<SwarmNodeInfo>> _peersProvider;
     private readonly Action<string>? _logInfo;
     private readonly Action<string>? _logWarn;
-    private readonly HttpClient _http;
+    private HttpClient? _http;
 
     private WebApplication? _app;
     private int _localInFlightOllama;
@@ -87,6 +87,7 @@ public sealed class SwarmComputeRouter : IAsyncDisposable
     public async Task StartAsync(int listenPort, CancellationToken ct = default)
     {
         if (_app is not null) return;
+        _http ??= new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
@@ -268,6 +269,14 @@ public sealed class SwarmComputeRouter : IAsyncDisposable
         var method = new HttpMethod(ctx.Request.Method);
         Exception? lastErr = null;
 
+        var http = Volatile.Read(ref _http);
+        if (http is null)
+        {
+            ctx.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+            await ctx.Response.WriteAsJsonAsync(new { error = "Compute router is stopped" }).ConfigureAwait(false);
+            return;
+        }
+
         for (int i = 0; i < targets.Count; i++)
         {
             var target = targets[i];
@@ -310,7 +319,7 @@ public sealed class SwarmComputeRouter : IAsyncDisposable
 
             try
             {
-                using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted).ConfigureAwait(false);
+                using var resp = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted).ConfigureAwait(false);
                 // If remote proxy returned 502/503/504 and another target exists, fall back transparently.
                 if (!resp.IsSuccessStatusCode && (int)resp.StatusCode is 502 or 503 or 504 && i < targets.Count - 1)
                 {
@@ -441,7 +450,7 @@ public sealed class SwarmComputeRouter : IAsyncDisposable
         return null;
     }
 
-    public async ValueTask DisposeAsync()
+    public async Task StopAsync()
     {
         if (_app is not null)
         {
@@ -449,6 +458,12 @@ public sealed class SwarmComputeRouter : IAsyncDisposable
             await _app.DisposeAsync().ConfigureAwait(false);
             _app = null;
         }
-        _http.Dispose();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await StopAsync().ConfigureAwait(false);
+        var http = Interlocked.Exchange(ref _http, null);
+        http?.Dispose();
     }
 }

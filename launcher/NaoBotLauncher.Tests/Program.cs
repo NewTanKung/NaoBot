@@ -381,6 +381,46 @@ RunTest("SwarmComputeRouter selects optimal targets for memory, vision, chat ove
     AssertEqual("B", SwarmComputeRouter.SelectVoiceTargets(local with { Hardware = hwTight }, 0, [worker], "http://local:8765")[0].NodeId, "voice offloads when VRAM < 2.5GB");
 });
 
+await RunTestAsync("SwarmComputeRouter remains functional after StopAsync and restart", async () =>
+{
+    await using var mockVoice = await StartMockServerAsync(app =>
+    {
+        app.MapPost("/stt", () => Results.Ok(new { text = "ok", language = "th", duration_sec = 0.5 }));
+    });
+
+    var router = new SwarmComputeRouter(
+        localOllamaHost: "http://127.0.0.1:11434",
+        localVoiceUrl: mockVoice.Url,
+        clusterKeyProvider: () => "test-cluster-key",
+        localNodeIdProvider: () => "local-node",
+        localNodeProvider: () => null,
+        peersProvider: () => []);
+
+    using var client = new HttpClient();
+    try
+    {
+        await router.StartAsync(0);
+        var resp1 = await client.PostAsync($"http://127.0.0.1:{router.ActualPort}/voice/stt", new ByteArrayContent([1, 2, 3, 4]));
+        AssertEqual(200, (int)resp1.StatusCode, "initial /voice/stt should return 200");
+
+        await router.StopAsync();
+        await router.StartAsync(0);
+        var resp2 = await client.PostAsync($"http://127.0.0.1:{router.ActualPort}/voice/stt", new ByteArrayContent([1, 2, 3, 4]));
+        AssertEqual(200, (int)resp2.StatusCode, "/voice/stt after StopAsync+StartAsync should return 200");
+        var body2 = await resp2.Content.ReadAsStringAsync();
+        Assert(body2.Contains("\"ok\""), $"expected mock body after StopAsync+StartAsync, got: {body2}");
+
+        await router.DisposeAsync();
+        await router.StartAsync(0);
+        var resp3 = await client.PostAsync($"http://127.0.0.1:{router.ActualPort}/voice/stt", new ByteArrayContent([1, 2, 3, 4]));
+        AssertEqual(200, (int)resp3.StatusCode, "/voice/stt after DisposeAsync+StartAsync should return 200");
+    }
+    finally
+    {
+        await router.DisposeAsync();
+    }
+});
+
 // =====================================================================
 // LIVE 2-NODE LOCAL SWARM INTEGRATION TEST
 // =====================================================================

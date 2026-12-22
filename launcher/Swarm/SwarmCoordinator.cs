@@ -260,7 +260,7 @@ public sealed class SwarmCoordinator : IAsyncDisposable
             _server = null;
         }
 
-        await _router.DisposeAsync().ConfigureAwait(false);
+        await _router.StopAsync().ConfigureAwait(false);
         _cts?.Dispose();
         _cts = null;
 
@@ -1250,6 +1250,7 @@ public sealed class SwarmCoordinator : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await StopAsync().ConfigureAwait(false);
+        await _router.DisposeAsync().ConfigureAwait(false);
         _http.Dispose();
         _proxyHttp.Dispose();
     }
