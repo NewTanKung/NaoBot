@@ -37,7 +37,7 @@ export type PageId =
 
 export type ThemeMode = "auto" | "light" | "dark";
 
-export type TtsEngine = "piper" | "f5";
+export type TtsEngine = "voxcpm2" | "piper";
 
 export type PromptKind = "persona" | "voice";
 
@@ -122,8 +122,8 @@ export type GuildDetail = {
 };
 
 export type VoicesMap = {
+  voxcpm2: string[];
   piper: string[];
-  f5: string[];
 };
 
 export type MusicTrack = {

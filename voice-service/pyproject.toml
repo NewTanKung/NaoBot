@@ -20,6 +20,7 @@ dependencies = [
     "faster-whisper>=1.1.0",
     "transformers>=4.46.0",
     "accelerate>=1.0.0",
+    "voxcpm>=2.0.0",
 ]
 
 [dependency-groups]

@@ -49,8 +49,8 @@ const MODEL_CAPS: Record<string, string[]> = {
 };
 
 const INITIAL_VOICES = {
+  voxcpm2: ["nao-cheerful", "nao-gentle", "nao-energetic", "thai-male-warm"],
   piper: ["thai-female-soft", "thai-female-clear", "en-us-lessac-medium"],
-  f5: ["nao-cloned-v2", "nao-whisper-night"],
 };
 
 const INITIAL_PERSONA = `# บุคลิกหลักของนาโอะ (NaoBot)
@@ -186,8 +186,8 @@ export class PreviewMockClient implements NaoClient {
         settings: {
           model: "hf.co/lucifer053/gemma-4-12b-it-uncensored-th-gguf:Q4_K_M",
           chatChannelId: "c-lab-1",
-          ttsEngine: "f5",
-          ttsVoice: "nao-cloned-v2",
+          ttsEngine: "voxcpm2",
+          ttsVoice: "nao-cheerful",
         },
         voice: null,
         channels: [

@@ -1,0 +1,32 @@
+{
+  "presets": [
+    {
+      "id": "nao-cheerful",
+      "label": "นาโอะ (ร่าเริง สดใส)",
+      "description": "A warm, cheerful young Thai female voice with clear, natural pronunciation and friendly conversational tone",
+      "cfg_value": 2.0,
+      "inference_timesteps": 10
+    },
+    {
+      "id": "nao-gentle",
+      "label": "นาโอะ (อ่อนโยน สุภาพ)",
+      "description": "A calm, gentle, soft-spoken young Thai female voice with polite and soothing tone",
+      "cfg_value": 2.0,
+      "inference_timesteps": 10
+    },
+    {
+      "id": "nao-energetic",
+      "label": "นาโอะ (กระตือรือร้น)",
+      "description": "A bright, energetic young Thai female voice with lively, upbeat expression",
+      "cfg_value": 2.0,
+      "inference_timesteps": 10
+    },
+    {
+      "id": "thai-male-warm",
+      "label": "เสียงผู้ชายอบอุ่น",
+      "description": "A warm, clear young Thai male voice with natural, relaxed conversational delivery",
+      "cfg_value": 2.0,
+      "inference_timesteps": 10
+    }
+  ]
+}

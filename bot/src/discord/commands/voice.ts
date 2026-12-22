@@ -20,8 +20,8 @@ export const voiceCommand = {
         .setDescription("เลือกเอนจินเสียง")
         .setRequired(true)
         .addChoices(
-          { name: "Piper (เร็ว, เสียงหุ่นยนต์น่ารัก)", value: "piper" },
-          { name: "F5-TTS (เสียงเป็นธรรมชาติ, โคลนเสียง)", value: "f5" }
+          { name: "VoxCPM2 (เสียงธรรมชาติ 48kHz, ออกแบบ/โคลนเสียง)", value: "voxcpm2" },
+          { name: "Piper (เร็ว, เบา, ใช้ CPU)", value: "piper" }
         )
     )
     .addStringOption((opt) =>
@@ -34,13 +34,15 @@ export const voiceCommand = {
 
   async autocomplete(interaction: AutocompleteInteraction) {
     const focusedOption = interaction.options.getFocused(true);
-    const selectedEngine = interaction.options.getString("engine") || "piper";
+    const selectedEngine = interaction.options.getString("engine") || "voxcpm2";
 
     const available = await voiceServiceClient.listVoices();
     let choices: string[] = [];
 
-    if (selectedEngine === "f5") {
-      choices = available.f5.length > 0 ? available.f5 : ["default"];
+    if (selectedEngine === "voxcpm2") {
+      choices = available.voxcpm2.length > 0
+        ? available.voxcpm2
+        : ["nao-cheerful", "nao-gentle", "nao-energetic", "thai-male-warm"];
     } else {
       choices = available.piper.length > 0
         ? available.piper

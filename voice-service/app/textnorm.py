@@ -73,8 +73,12 @@ def expand_maiyamok(text: str) -> str:
     pattern = r"([ก-๙]+)\s*ๆ"
     return re.sub(pattern, r"\1 \1", text)
 
-def normalize_text_for_tts(text: str) -> str:
-    """Full normalization pipeline for Thai TTS synthesis."""
+def normalize_text_for_tts(text: str, engine: str = "piper") -> str:
+    """Full normalization pipeline for Thai TTS synthesis.
+
+    When engine is 'voxcpm2', natural sentence punctuation (.,!?…-'" ) is preserved
+    for better prosody while stripping unsupported control/markup symbols.
+    """
     if not text:
         return ""
 
@@ -82,9 +86,13 @@ def normalize_text_for_tts(text: str) -> str:
     text = expand_maiyamok(text)
     text = convert_numbers_to_thai(text)
 
-    # Clean punctuation and characters unsupported by Piper Thai model
-    # Strip !, ?, quotes, colons, remaining orphan maiyamok
-    text = re.sub(r"[!\"#$%&'()*+,\-/:;<=>?@\[\\\]^_`{|}~…\n]", " ", text)
+    if engine.lower() in ("voxcpm2", "f5"):
+        # Strip bracket/markup chars (avoid accidentally triggering Voice Design "(...)" prefix)
+        text = re.sub(r"[()\[\]{}#$%*_~\\|<>/`^+=@\n]", " ", text)
+    else:
+        # Clean punctuation and characters unsupported by Piper Thai model
+        # Strip !, ?, quotes, colons, remaining orphan maiyamok
+        text = re.sub(r"[!\"#$%&'()*+,\-/:;<=>?@\[\\\]^_`{|}~…\n]", " ", text)
     text = text.replace("ๆ", "")
 
     # Collapse multiple whitespaces

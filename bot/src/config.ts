@@ -28,8 +28,11 @@ const configSchema = z.object({
 
   VOICE_SERVICE_URL: z.string().default("http://127.0.0.1:8765"),
 
-  TTS_ENGINE: z.enum(["piper", "f5"]).default("piper"),
-  TTS_VOICE: z.string().default("th_TH-mms_female-medium"),
+  TTS_ENGINE: z
+    .enum(["voxcpm2", "piper", "f5"])
+    .default("voxcpm2")
+    .transform((value) => (value === "f5" ? "voxcpm2" : value)),
+  TTS_VOICE: z.string().default("nao-cheerful"),
 
   DATABASE_PATH: z.string().default("./data/naobot.db"),
   MUSIC_DIR: z.string().default("./data/music"),

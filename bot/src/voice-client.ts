@@ -8,8 +8,8 @@ export interface STTResponse {
 }
 
 export interface VoiceListResponse {
+  voxcpm2: string[];
   piper: string[];
-  f5: string[];
 }
 
 export function resolveVoiceBaseUrl(): string {
@@ -88,10 +88,14 @@ export class VoiceServiceClient {
   async listVoices(): Promise<VoiceListResponse> {
     try {
       const res = await fetch(`${this.baseUrl}/voices`, { method: "GET" });
-      if (!res.ok) return { piper: [], f5: [] };
-      return (await res.json()) as VoiceListResponse;
+      if (!res.ok) return { voxcpm2: [], piper: [] };
+      const data = (await res.json()) as Partial<VoiceListResponse>;
+      return {
+        voxcpm2: Array.isArray(data.voxcpm2) ? data.voxcpm2 : [],
+        piper: Array.isArray(data.piper) ? data.piper : [],
+      };
     } catch {
-      return { piper: [], f5: [] };
+      return { voxcpm2: [], piper: [] };
     }
   }
 }

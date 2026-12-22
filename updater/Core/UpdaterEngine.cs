@@ -215,6 +215,12 @@ public static class UpdaterEngine
                     log("[INFO] ตรวจพบ voice-service/pyproject.toml เปลี่ยนแปลง — กำลังอัปเดต Python packages...");
                     var voiceDir = Path.Combine(installDir, "voice-service");
                     await RunCommandAsync("cmd.exe", "/c uv pip install -r pyproject.toml", voiceDir, log, ct).ConfigureAwait(false);
+                    bool hasNvidia = await RunCommandAsync("cmd.exe", "/c nvidia-smi >nul 2>&1", voiceDir, _ => { }, ct).ConfigureAwait(false);
+                    if (hasNvidia)
+                    {
+                        log("[INFO] ตรวจพบ NVIDIA GPU — กำลังอัปเกรด PyTorch CUDA (cu128) สำหรับ VoxCPM2 และ Typhoon Whisper Turbo...");
+                        await RunCommandAsync("cmd.exe", "/c uv pip install --upgrade torch torchaudio --index-url https://download.pytorch.org/whl/cu128", voiceDir, log, ct).ConfigureAwait(false);
+                    }
                 }
                 else
                 {

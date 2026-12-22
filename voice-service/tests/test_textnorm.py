@@ -23,3 +23,15 @@ def test_full_normalization():
     assert "😄" not in normalized
     # Should convert 3 to สาม
     assert "สาม" in normalized
+
+
+def test_voxcpm2_preserves_natural_punctuation_and_strips_parens():
+    raw = "(fake style) สวัสดีค่ะ! วันนี้มี 2 เรื่อง, พร้อมไหม? **มาก**"
+    normalized = normalize_text_for_tts(raw, engine="voxcpm2")
+    assert "(" not in normalized
+    assert ")" not in normalized
+    assert "**" not in normalized
+    assert "!" in normalized
+    assert "?" in normalized
+    assert "," in normalized
+    assert "สอง" in normalized

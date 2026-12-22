@@ -1,26 +1,10 @@
 import logging
-import re
 import numpy as np
 from faster_whisper import WhisperModel
 from .base import STTEngine, STTResult
+from .filters import is_hallucination
 
 logger = logging.getLogger(__name__)
-
-# Common Whisper hallucinations on silence / low volume
-HALLUCINATION_PHRASES = {
-    "ขอบคุณสำหรับการรับชม",
-    "ขอบคุณที่รับชม",
-    "อย่าลืมกดไลค์",
-    "กดติดตาม",
-    "สวัสดีครับ ยินดีต้อนรับ",
-    "thank you for watching",
-    "thank you",
-    "thanks for watching",
-    "subtitles by",
-}
-
-# Regex to catch foreign script hallucinations during Thai speech
-FOREIGN_SCRIPT_REGEX = re.compile(r"[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]")
 
 class FasterWhisperEngine(STTEngine):
     def __init__(self, model_size_or_path: str, device: str = "cuda", compute_type: str = "float16"):
@@ -88,24 +72,13 @@ class FasterWhisperEngine(STTEngine):
                 if not text:
                     continue
 
-                # 1. Skip non-speech segments
-                if getattr(segment, "no_speech_prob", 0.0) > 0.65:
-                    logger.debug(f"Filtered non-speech segment (prob={segment.no_speech_prob:.2f}): '{text}'")
-                    continue
-
-                # 2. Skip low-confidence short blurbs
-                if duration < 1.0 and getattr(segment, "avg_logprob", 0.0) < -1.1:
-                    logger.debug(f"Filtered low-confidence short audio (logprob={segment.avg_logprob:.2f}): '{text}'")
-                    continue
-
-                # 3. Filter foreign script hallucinations (Japanese/Korean/CJK characters during Thai speech)
-                if FOREIGN_SCRIPT_REGEX.search(text):
-                    logger.debug(f"Filtered foreign script hallucination: '{text}'")
-                    continue
-
-                lower_text = text.lower()
-                if any(h in lower_text for h in HALLUCINATION_PHRASES):
-                    logger.debug(f"Filtered hallucination phrase: '{text}'")
+                if is_hallucination(
+                    text,
+                    duration_sec=duration,
+                    no_speech_prob=getattr(segment, "no_speech_prob", 0.0),
+                    avg_logprob=getattr(segment, "avg_logprob", 0.0),
+                ):
+                    logger.debug(f"Filtered hallucination/non-speech segment: '{text}'")
                     continue
 
                 texts.append(text)

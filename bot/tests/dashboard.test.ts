@@ -13,7 +13,7 @@ import { listMemories, saveMemory, noteCandidate } from "../src/memory/store.js"
 import { startActivity, updateActivity } from "../src/dashboard/activity.js";
 
 const mocks = vi.hoisted(() => ({ reload: vi.fn(), members: new Map<string, boolean>(), select: vi.fn(), voice: vi.fn(), join: vi.fn(), leave: vi.fn(), stop: vi.fn(), speak: vi.fn(), controlBot: vi.fn(), controlVoice: vi.fn(), setMusicChannel: vi.fn(), setMusicRepeat: vi.fn(), playMp3: vi.fn(), playYoutube: vi.fn() }));
-vi.mock("../src/voice-client.js", () => ({ voiceServiceClient: { checkHealth: async () => true, listVoices: async () => ({ piper: ["test-voice"], f5: [] }) } }));
+vi.mock("../src/voice-client.js", () => ({ voiceServiceClient: { checkHealth: async () => true, listVoices: async () => ({ voxcpm2: ["nao-cheerful"], piper: ["test-voice"] }) } }));
 vi.mock("../src/llm/ollama.js", () => ({ listInstalledModels: async () => ["test-model"], getModelCapabilities: async () => ["completion", "thinking"] }));
 vi.mock("../src/llm/mcp/client-manager.js", () => ({ globalMCPManager: { reload: mocks.reload, listServers: () => [{ name: "docs", status: "connected", error: "FAKE_SECRET", tools: [{ name: "lookup", description: "FAKE_SECRET" }] }] } }));
 vi.mock("../src/voice/session.js", () => ({ activeVoiceSessions: new Map() }));

@@ -103,7 +103,7 @@ try {
 
     $stageConfig = Join-Path $StageDir "config"
     New-Item -ItemType Directory -Path $stageConfig -Force | Out-Null
-    foreach ($f in @("persona.md", "voice.md", "mcp-servers.json")) {
+    foreach ($f in @("persona.md", "voice.md", "mcp-servers.json", "voxcpm-voices.json")) {
         $src = Join-Path $RootDir "config\$f"
         if (Test-Path $src) { Copy-Item $src $stageConfig -Force }
     }

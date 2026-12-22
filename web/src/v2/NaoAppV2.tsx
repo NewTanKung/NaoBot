@@ -83,12 +83,12 @@ export function NaoAppV2({
 
   const [guild, setGuild] = useState<GuildDetail | null>(null);
   const [models, setModels] = useState<string[]>([]);
-  const [voices, setVoices] = useState<VoicesMap>({ piper: [], f5: [] });
+  const [voices, setVoices] = useState<VoicesMap>({ voxcpm2: [], piper: [] });
   const [model, setModel] = useState("");
   const [caps, setCaps] = useState<string[]>([]);
   const [channel, setChannel] = useState("");
   const [musicChannel, setMusicChannel] = useState("");
-  const [engine, setEngine] = useState<TtsEngine>("piper");
+  const [engine, setEngine] = useState<TtsEngine>("voxcpm2");
   const [voice, setVoice] = useState("");
 
   const [musicData, setMusicData] = useState<MusicData | null>(null);
@@ -282,7 +282,8 @@ export function NaoAppV2({
     setModel(detail.settings.model);
     setChannel(detail.settings.chatChannelId ?? "");
     setMusicChannel(detail.settings.musicChannelId ?? "");
-    setEngine(detail.settings.ttsEngine);
+    const rawEngine = detail.settings.ttsEngine as string;
+    setEngine(rawEngine === "piper" ? "piper" : "voxcpm2");
     setVoice(detail.settings.ttsVoice);
   }, [client, guildId]);
 

@@ -94,7 +94,7 @@ async function mockApp(page: Page, owner = true) {
     else if (url.pathname === "/api/models/capabilities")
       data = { capabilities: ["completion", "tools", "thinking"] };
     else if (url.pathname === "/api/voices")
-      data = { piper: ["thai-female"], f5: [] };
+      data = { voxcpm2: ["nao-cheerful"], piper: ["thai-female"] };
     else if (url.pathname === "/api/me/preferences") {
       if (body.think !== undefined) think = body.think;
       if (body.auto !== undefined) auto = body.auto;

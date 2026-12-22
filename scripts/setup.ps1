@@ -1,4 +1,4 @@
-# NaoBot Complete Setup Script (PowerShell)
+﻿# NaoBot Complete Setup Script (PowerShell)
 $ErrorActionPreference = "Stop"
 
 Write-Host "==================================================" -ForegroundColor Cyan
@@ -34,6 +34,10 @@ Write-Host "[OK] Bot build succeeded." -ForegroundColor Green
 Write-Host "`n--> [2/4] Setting up Python voice-service with uv..." -ForegroundColor Yellow
 Set-Location "$PSScriptRoot\..\voice-service"
 uv venv --python 3.11 --clear
+if (Get-Command nvidia-smi -ErrorAction SilentlyContinue) {
+    Write-Host "[INFO] NVIDIA GPU detected — installing PyTorch CUDA (cu128)..." -ForegroundColor Cyan
+    uv pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu128
+}
 uv pip install -r pyproject.toml
 
 # 5. Check Hardware & CUDA

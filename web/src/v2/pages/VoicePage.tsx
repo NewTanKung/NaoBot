@@ -178,8 +178,8 @@ export function VoicePage({
           <div className="lg-segmented" role="group" aria-label="เลือกเอนจินเสียง">
             {(
               [
+                { id: "voxcpm2", label: "VoxCPM2 — เสียงธรรมชาติ 48kHz" },
                 { id: "piper", label: "Piper — รวดเร็วและเบา" },
-                { id: "f5", label: "F5-TTS — เสียงโคลน" },
               ] as const
             ).map((item) => {
               const active = engine === item.id;
@@ -216,7 +216,7 @@ export function VoicePage({
             <option value="" disabled>
               เลือกเสียงที่พร้อมใช้
             </option>
-            {[...new Set([voice, ...voices[engine]])]
+            {[...new Set([voice, ...(voices[engine] ?? [])])]
               .filter(Boolean)
               .map((name) => (
                 <option key={name} value={name}>

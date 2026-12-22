@@ -325,6 +325,7 @@ export async function createDashboard(options: {
     );
     const channels = await guild.channels.fetch(),
       me = guild.members.me ?? (await guild.members.fetchMe());
+    const saved = getGuildSettings(guild.id);
     return {
       settings: {
         model: config.OLLAMA_MODEL,
@@ -333,7 +334,10 @@ export async function createDashboard(options: {
         chatChannelId: null,
         musicChannelId: null,
         enabled: true,
-        ...(getGuildSettings(guild.id) ?? {}),
+        ...(saved ?? {}),
+        ...(saved
+          ? { ttsEngine: saved.ttsEngine === "f5" ? "voxcpm2" : saved.ttsEngine }
+          : {}),
       },
       voice: voiceState(guild.id),
       channels: [...channels.values()]
@@ -438,7 +442,7 @@ export async function createDashboard(options: {
       );
       const body = z
         .object({
-          engine: z.enum(["piper", "f5"]),
+          engine: z.enum(["voxcpm2", "piper"]),
           voice: z.string().min(1).max(200),
         })
         .strict()
